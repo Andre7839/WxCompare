@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WxCompare — CIMIS vs NASA POWER vs Open-Meteo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f8;--panel:#ffffff;--panel2:#f1f4f7;--line:#dbe2e8;--text:#1b2530;--mut:#5d6b78;--acc:#1f8a73;
+--cimis:#1b2530;--nasa:#e07b16;--om:#1e88c8;--bad:#c0392b;--good:#1e8e4e;--warn:#a86a12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 22px;border-bottom:1px solid var(--line);background:#fff;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:12.5px}
+.wrap{display:grid;grid-template-columns:330px minmax(0,1fr);min-height:calc(100vh - 56px)}
+aside{border-right:1px solid var(--line);padding:14px 16px;background:var(--panel);overflow:auto}
+main{padding:14px 20px;min-width:0}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:18px 0 8px;font-weight:600}
+h3:first-child{margin-top:2px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:7px 0 3px}
+input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
+input[type=checkbox]{width:auto;margin-right:6px;vertical-align:-2px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.chk{display:flex;align-items:center;font-size:13px;margin:6px 0}
+button{cursor:pointer;background:#e9eef2}
+button:hover{background:#dde5eb}
+button.primary{background:var(--acc);color:#fff;font-weight:650;border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+.small{font-size:11.5px;color:var(--mut)}
+.info{font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;margin-top:6px;color:var(--text)}
+#log{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px;max-height:220px;overflow:auto;white-space:pre-wrap}
+#log .ok{color:var(--good)}#log .err{color:var(--bad)}#log .wrn{color:var(--warn)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.tab{background:none;border:none;border-bottom:2px solid transparent;border-radius:0;width:auto;padding:8px 13px;color:var(--mut)}
+.tab.on{color:var(--text);border-bottom-color:var(--acc)}
+.pane{display:none}.pane.on{display:block}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
+.ctrl>div{min-width:150px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 2px rgba(20,30,40,.04)}
+.card h4{margin:0 0 4px;font-size:13.5px;font-weight:600}
+.card .desc{font-size:12px;color:var(--mut);margin:0 0 10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.chartbox{position:relative;height:330px}.chartbox.tall{height:390px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.tscroll{overflow:auto;max-height:540px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi .v{font-size:22px;font-weight:650}.kpi .l{font-size:12px;color:var(--mut)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.months{display:flex;flex-wrap:wrap;gap:3px}
+.months label{display:inline-flex;align-items:center;margin:0;font-size:12px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:2px 5px;cursor:pointer}
+.months input{margin:0 3px 0 0}
+.empty{color:var(--mut);padding:40px;text-align:center}
+.good{color:var(--good)}.bad{color:var(--bad)}
+/* heat maps */
+table.heat{width:auto;border-collapse:separate;border-spacing:2px;font-size:11.5px}
+table.heat td,table.heat th{border:none;padding:0;text-align:center;position:static}
+table.heat th{font-weight:500;color:var(--mut);padding:2px 4px;background:none}
+table.heat th.rl{text-align:right;padding-right:8px;white-space:nowrap}
+table.heat td.c{min-width:46px;height:26px;border-radius:3px;font-variant-numeric:tabular-nums;padding:0 3px;cursor:default}
+table.heat.dense td.c{min-width:26px;height:20px;font-size:10px}
+table.heat td.na{background:#eef1f4;color:#b8c2cc}
+table.heat th.grp{border-bottom:1px solid var(--line);color:var(--text)}
+.legend{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mut);margin-top:8px}
+.legend .bar{height:10px;width:220px;border-radius:3px}
+.hwrap{overflow:auto}
+.methods p,.methods li{color:#33414e;max-width:920px}
+.methods code{background:var(--panel2);padding:1px 4px;border-radius:4px}
+#taylorBox{position:relative;height:560px}
+#taylorBox canvas{position:absolute;inset:0;width:100%;height:100%}
+.report{background:#fff;border:1px solid var(--line);border-radius:10px;padding:26px 32px;max-width:1080px;color:#1b2530}
+.report h2{font-size:22px;margin:0 0 4px}.report h3{font-size:15.5px;margin:22px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);text-transform:none;letter-spacing:0;color:#1b2530}
+.report .meta{color:var(--mut);font-size:12.5px;margin-bottom:14px}
+.report ul.find{padding-left:20px;margin:6px 0}.report ul.find li{margin:5px 0;line-height:1.5}
+.report table{width:auto;min-width:60%;margin:6px 0 4px}.report td,.report th{padding:4px 10px}
+.report .figrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin:8px 0}
+.report .fig{position:relative;height:280px}.report .cap{font-size:11.5px;color:var(--mut);margin:2px 0 10px}
+.report .verdict{background:#eef7f3;border-left:4px solid var(--acc);padding:10px 14px;border-radius:4px;margin:10px 0}
+.tag{display:inline-block;padding:0 6px;border-radius:8px;font-size:11.5px;font-weight:600}
+.tag.g{background:#e3f4ea;color:#1e7a45}.tag.y{background:#fbf1dc;color:#8a5a0a}.tag.r{background:#fbe5e2;color:#a8321f}
+@media print{header,aside,.tabs,#emptyMsg,.pane:not(#pReport),#pReport .ctrl{display:none!important}.wrap{display:block}main{padding:0}#pReport{display:block!important;visibility:visible!important}.report{border:none;padding:0;max-width:none}.report .fig{height:260px}body{background:#fff}h3{break-after:avoid}table{break-inside:avoid}}
+@media(max-width:900px){.report .figrow{grid-template-columns:1fr}.wrap{grid-template-columns:1fr}aside{border-right:none;border-bottom:1px solid var(--line)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>WxCompare <span style="color:var(--mut);font-weight:400">· CIMIS vs NASA POWER vs Open-Meteo</span></h1>
+  <span class="sub">Developed by UCD Advanced Irrigation Lab</span>
+</header>
+<div class="wrap">
+<aside>
+  <h3>1 · CIMIS station data</h3>
+  <label>Import CIMIS export(s): hourly or daily, CSV or Excel</label>
+  <input id="csvFile" type="file" accept=".csv,.txt,.xlsx,.xls" multiple>
+  <div class="chk"><input type="checkbox" id="qcStrict">Strict QC (also drop Y, A, H flags)</div>
+  <div id="csvInfo" class="info small">No file loaded. Export a CIMIS <b>hourly</b> report (full analysis: hourly, daily and monthly) or a <b>daily</b> report (daily and monthly only), in CSV or Excel. Several files, e.g. one per year, are merged. The station's coordinates are set automatically from the Stn Id column.</div>
+
+  <h3>2 · Station location</h3>
+  <label>CIMIS station (filled automatically from Stn Id)</label>
+  <select id="stnSel"></select>
+  <div class="row">
+    <div><label>Latitude</label><input id="lat" type="number" step="0.0001" value="38.5358"></div>
+    <div><label>Longitude</label><input id="lon" type="number" step="0.0001" value="-121.7764"></div>
+  </div>
+  <div class="row">
+    <div><label>Elevation (m)</label><input id="elev" type="number" step="1" value="18"></div>
+    <div><label>Station</label><input id="stnName" type="text" value="6 · Davis"></div>
+  </div>
+  <div class="small">Coordinates and elevation come from the DWR CIMIS station layer. You can also pick a station or edit the values. They set the NASA POWER and Open-Meteo grid cells and the solar geometry used for ETo.</div>
+  <div class="row">
+    <div><label>Start</label><input id="d0" type="date"></div>
+    <div><label>End</label><input id="d1" type="date"></div>
+  </div>
+  <div class="small">The period is filled from the CSV. You can shorten it.</div>
+
+  <h3>3 · Gridded sources</h3>
+  <label>Open-Meteo model</label>
+  <select id="omModel">
+    <option value="best_match">best_match (ERA5 / ERA5-Land seamless)</option>
+    <option value="era5_seamless">era5_seamless</option>
+    <option value="era5">era5 (0.25°)</option>
+    <option value="era5_land">era5_land (0.1°)</option>
+    <option value="ecmwf_ifs">ecmwf_ifs (9 km, 2017+)</option>
+  </select>
+  <div class="chk"><input type="checkbox" id="omElev" checked>Open-Meteo: downscale to station elevation</div>
+  <button class="primary" id="btnFetch" style="margin-top:6px">Fetch NASA POWER + Open-Meteo &amp; compare</button>
+
+  <h3>4 · Processing</h3>
+  <div class="chk"><input type="checkbox" id="autoLag" checked>Auto-align hourly timestamps (Rs cross-correlation)</div>
+  <div class="row">
+    <div><label>NASA shift (h)</label><input id="lagNasa" type="number" value="0" step="1"></div>
+    <div><label>Open-Meteo shift (h)</label><input id="lagOm" type="number" value="0" step="1"></div>
+  </div>
+  <div class="row">
+    <div><label>Min hours/day (means)</label><input id="minH" type="number" value="20" min="1" max="24"></div>
+    <div><label>Month completeness %</label><input id="compl" type="number" value="90" min="0" max="100"></div>
+  </div>
+  <label>Months included in statistics and figures</label>
+  <div class="months" id="monthsBox"></div>
+  <div class="row" style="margin-top:10px"><button id="btnRebuild">Re-apply settings</button><button id="btnClear">Clear all</button></div>
+  <h3>Log</h3>
+  <div id="log"></div>
+</aside>
+
+<main>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-p="pReport">Summary report</button>
+    <button class="tab" data-p="pCompare">Compare</button>
+    <button class="tab" data-p="pHeat">Heat maps</button>
+    <button class="tab" data-p="pTaylor">Taylor diagram</button>
+    <button class="tab" data-p="pMatrix">Statistics</button>
+    <button class="tab" data-p="pEto">ETo summary</button>
+    <button class="tab" data-p="pDiurnal">Diurnal</button>
+    <button class="tab" data-p="pData">Data &amp; export</button>
+    <button class="tab" data-p="pMethods">Methods</button>
+  </div>
+  <div id="emptyMsg" class="empty">1. Import a CIMIS <b>hourly</b> CSV. 2. Check the station coordinates. 3. Click <b>Fetch NASA POWER + Open-Meteo &amp; compare</b>.</div>
+
+  <section class="pane on" id="pReport">
+    <div class="ctrl">
+      <div><button id="btnRepHtml" style="width:auto">Download report (HTML)</button></div>
+      <div><button id="btnRepPrint" style="width:auto">Print / save as PDF</button></div>
+      <div class="small" style="max-width:520px">The report is regenerated automatically at the end of each comparison. It also updates when you change settings or the month filter.</div>
+    </div>
+    <div id="reportBody" class="report"></div>
+  </section>
+
+  <section class="pane" id="pCompare">
+    <div class="ctrl">
+      <div><label>Time step</label><select id="cStep"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option><option value="monthly">Monthly</option></select></div>
+      <div style="min-width:280px"><label>Variable</label><select id="cVar"></select></div>
+    </div>
+    <div class="card"><h4 id="tsTitle">Time series</h4><div class="chartbox"><canvas id="chTs"></canvas></div></div>
+    <div class="grid2">
+      <div class="card"><h4 id="scTitle">Scatter vs CIMIS</h4><div class="chartbox tall"><canvas id="chSc"></canvas></div></div>
+      <div class="card"><h4 id="mbTitle">Mean bias by calendar month</h4><div class="chartbox tall"><canvas id="chMb"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h4>Residual distribution (source − CIMIS)</h4><div class="chartbox"><canvas id="chRes"></canvas></div></div>
+      <div class="card"><h4>Cumulative distribution (CDF)</h4><div class="chartbox"><canvas id="chCdf"></canvas></div></div>
+    </div>
+    <div class="card"><h4>Goodness of fit and significance (all pairs)</h4>
+      <p class="desc">The p-value tests whether the mean bias is zero, using a paired t-test with n reduced for lag-1 autocorrelation (n_eff). KS D is the largest gap between the two cumulative distributions: 0 means the distributions are identical.</p>
+      <div class="tscroll"><table id="tblStats"></table></div></div>
+  </section>
+
+  <section class="pane" id="pHeat">
+    <div class="card">
+      <h4>A · Consistency matrix: every variable × source pair × time step</h4>
+      <p class="desc">Each cell is a goodness-of-fit metric for one pair of sources. The NASA–Open-Meteo columns show how closely the two gridded products agree with each other, independent of the station.</p>
+      <div class="ctrl"><div><label>Metric</label><select id="hMetric">
+        <option value="KGE">KGE (overall similarity)</option><option value="R2">R²</option><option value="NSE">NSE</option><option value="d">Willmott d</option>
+        <option value="rRMSE">rRMSE %</option><option value="PBIAS">PBIAS %</option><option value="KS">KS D (distribution gap)</option></select></div></div>
+      <div class="hwrap" id="heatA"></div>
+    </div>
+    <div class="card">
+      <h4>B · Hour-of-day × month: where in the day and the season the sources disagree</h4>
+      <div class="ctrl">
+        <div><label>Source vs CIMIS</label><select id="hbSrc"><option value="nasa">NASA POWER</option><option value="om">Open-Meteo</option></select></div>
+        <div style="min-width:240px"><label>Variable (hourly)</label><select id="hbVar"></select></div>
+        <div><label>Statistic</label><select id="hbStat"><option value="bias">Mean bias</option><option value="rel">Relative bias %</option><option value="r">Correlation r</option><option value="rmse">RMSE</option></select></div>
+      </div>
+      <div class="hwrap" id="heatB"></div>
+    </div>
+    <div class="card">
+      <h4>C · Seasonal agreement: month × variable</h4>
+      <div class="ctrl">
+        <div><label>Source vs CIMIS</label><select id="hcSrc"><option value="nasa">NASA POWER</option><option value="om">Open-Meteo</option></select></div>
+        <div><label>Time step</label><select id="hcStep"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option></select></div>
+        <div><label>Metric</label><select id="hcMetric"><option value="KGE">KGE</option><option value="R2">R²</option><option value="PBIAS">PBIAS %</option><option value="rRMSE">rRMSE %</option><option value="MBE">MBE (units)</option></select></div>
+      </div>
+      <div class="hwrap" id="heatC"></div>
+    </div>
+    <div class="card">
+      <h4>D · Daily difference calendar (source − CIMIS)</h4>
+      <div class="ctrl">
+        <div><label>Source</label><select id="hdSrc"><option value="nasa">NASA POWER</option><option value="om">Open-Meteo</option></select></div>
+        <div style="min-width:240px"><label>Variable (daily)</label><select id="hdVar"></select></div>
+        <div><label>Year</label><select id="hdYear"></select></div>
+      </div>
+      <div class="hwrap" id="heatD"></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pTaylor">
+    <div class="ctrl">
+      <div class="chk" style="min-width:auto;margin-bottom:8px"><input type="checkbox" id="tyZoom" checked>Zoom to markers</div>
+      <div><label>Time step</label><select id="tyStep"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option><option value="monthly">Monthly</option></select></div>
+      <div class="small" style="max-width:640px">Each marker is one variable from one source, compared with CIMIS. The angle gives the correlation and the radius gives the standard deviation normalized by CIMIS. Green dashed arcs are centered RMS difference. Markers closer to the CIMIS point (★) agree better. Negative correlations are drawn on the r = 0 axis.</div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div id="taylorBox"><canvas id="cvTaylor"></canvas></div></div>
+      <div class="card"><h4>Taylor statistics</h4><div class="tscroll"><table id="tblTaylor"></table></div></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pMatrix">
+    <div class="ctrl">
+      <div><label>Time step</label><select id="mStep"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option><option value="monthly">Monthly</option></select></div>
+      <div><button id="btnCopyMatrix" style="width:auto">Copy table</button></div>
+    </div>
+    <div class="card"><div class="tscroll"><table id="tblMatrix"></table></div></div>
+    <div class="small">MBE = mean(source − reference). PBIAS = 100·Σ(S−R)/ΣR. Slope₀ is the regression slope through the origin. d is the Willmott index. p(bias) comes from the paired t-test with n_eff. KS D is the two-sample Kolmogorov-Smirnov statistic. Serial correlation makes the KS p-values optimistic, so read D as a measure of distance.</div>
+  </section>
+
+  <section class="pane" id="pEto">
+    <div class="ctrl">
+      <div style="min-width:340px"><label>ETo version</label><select id="eVer">
+        <option value="ETo">Native: Σ hourly (CIMIS ASCE, Open-Meteo FAO; NASA computed)</option>
+        <option value="ETo_pm">Recomputed: Σ hourly ASCE PM, same engine for every source</option>
+        <option value="ETo_fao">Recomputed: FAO-56 daily PM on daily aggregates</option></select></div>
+      <div class="small" style="max-width:460px">Totals use only days where every source has a complete 24-hour ETo, so they can be compared directly.</div>
+    </div>
+    <div class="kpis" id="etoKpis"></div>
+    <div class="grid2">
+      <div class="card"><h4>Cumulative ETo (paired days)</h4><div class="chartbox"><canvas id="chCum"></canvas></div></div>
+      <div class="card"><h4>Monthly ETo totals (paired days)</h4><div class="chartbox"><canvas id="chMon"></canvas></div></div>
+    </div>
+    <div class="card"><h4>Annual / period totals (mm)</h4><div class="tscroll"><table id="tblAnnual"></table></div></div>
+  </section>
+
+  <section class="pane" id="pDiurnal">
+    <div class="ctrl"><div style="min-width:260px"><label>Variable (hourly)</label><select id="dVar"></select></div></div>
+    <div class="grid2">
+      <div class="card"><h4>Mean diurnal cycle (PST, hour ending)</h4><div class="chartbox"><canvas id="chDi"></canvas></div></div>
+      <div class="card"><h4>Mean bias by hour vs CIMIS</h4><div class="chartbox"><canvas id="chDiB"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pData">
+    <div class="ctrl">
+      <div><label>Time step</label><select id="tStep"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option><option value="monthly">Monthly</option></select></div>
+      <div><button id="btnXlsx" style="width:auto">Export Excel (data + statistics)</button></div>
+      <div><button id="btnCsv" style="width:auto">Export CSV (this step)</button></div>
+    </div>
+    <div class="card"><div class="small" id="dataNote"></div><div class="tscroll"><table id="tblData"></table></div></div>
+  </section>
+
+  <section class="pane methods" id="pMethods">
+    <div class="card">
+    <h4>Data flow</h4>
+    <ol>
+      <li><b>CIMIS</b>: an hourly CSV exported from the CIMIS website, read in PST with hour-ending stamps (0100…2400). Columns are matched by name, and English units (°F, in, mph, Ly/day, mbar) are converted to metric. Values carrying the QC flags M, R, S, N or I are dropped. With Strict QC, Y, A and H are dropped as well.</li>
+      <li><b>NASA POWER</b>: the hourly AG-community point API, requested in UTC and converted to PST hour-ending. Units are read from the response. POWER has no ETo product, so its ETo is computed with the same ASCE hourly engine used for the recomputed series.</li>
+      <li><b>Open-Meteo</b>: the hourly Historical Weather API (reanalysis), requested in UTC. Radiation, precipitation and ET₀ are sums or means over the preceding hour, so they line up with CIMIS hour-ending values. 10 m wind is converted to 2 m with the FAO-56 log law (×0.748).</li>
+      <li><b>Alignment</b>: each gridded source is shifted by the lag, within ±3 h, that maximizes its hourly Rs correlation with CIMIS, unless you set the shifts by hand.</li>
+      <li><b>Daily</b>: built identically for all three sources from hourly data on PST days (hours ending 01–24). Tmax, Tmin and RHmax/min are hourly extremes. Mean variables need at least the set number of hours. Rs (MJ m⁻² d⁻¹), precipitation and ETo are 24-hour sums and require all 24 hours.</li>
+      <li><b>Monthly</b>: built from daily values. A month is kept when at least the threshold share of its days is present. Sums are mean daily × days in the month.</li>
+    </ol>
+    <h4>Three ETo versions</h4>
+    <p><b>Native</b>: the sum of each provider's hourly ETo (CIMIS <code>hly-asce-eto</code>, Open-Meteo <code>et0_fao_evapotranspiration</code>; NASA computed). <b>Recomputed ASCE</b>: the ASCE standardized hourly short-crop equation applied to each source's own hourly inputs, then summed. Cn = 37; Cd = 0.24 by day and 0.96 by night; G = 0.1·Rn by day and 0.5·Rn by night; Lz = 120°. When the sun is low, the cloudiness factor carries forward. <b>FAO-56 daily</b>: Eq. 6 applied to the daily aggregates. Native vs recomputed shows formula effects. Comparing sources within the recomputed series shows the effect of input weather alone. The engine reproduces FAO-56 Example 18 (3.9 mm d⁻¹) and Example 19 (0.63 mm h⁻¹).</p>
+    <h4>Statistics</h4>
+    <p>All statistics use matched pairs only. They are n, the means, MBE, MAE, RMSE, relative RMSE, PBIAS, Pearson r and R², the OLS slope and intercept, the slope through the origin, NSE, KGE (Gupta et al. 2009) and Willmott's d. Significance of the bias comes from a paired t-test on the differences, with the effective sample size n_eff = n(1−ρ₁)/(1+ρ₁), where ρ₁ is the lag-1 autocorrelation of the differences. Distribution similarity uses the two-sample Kolmogorov-Smirnov D. In the Taylor diagram (Taylor 2001), σ is normalized by the CIMIS σ, and the centered RMS difference E′² = 1 + σn² − 2σn·r.</p>
+    <h4>Heat maps</h4>
+    <p>The heat maps use three color scales. Green to red runs from good to poor for KGE, R², NSE and d, which are capped at 0, and for rRMSE and KS D. A diverging scale (blue to neutral to red) is used for biases, symmetric about 0 and clipped at the 95th percentile of |bias|. Grey cells have no matched data, for example Tmax at the hourly step.</p>
+    <h4>Units</h4>
+    <p>Temperature °C · RH % · ea and VPD kPa · u₂ m s⁻¹ · Rs W m⁻² (hourly) or MJ m⁻² d⁻¹ (daily; mean daily in the monthly step) · P and ETo mm per step (monthly values are totals).</p>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- ======================= CORE (pure, DOM-free; Node-testable) ======================= -->
+<script id="core">
+(function(root){
+'use strict';
+const PI=Math.PI,rad=d=>d*PI/180,isNum=v=>typeof v==='number'&&isFinite(v);
+function es(T){return 0.6108*Math.exp(17.27*T/(T+237.3));}
+function delta(T){return 4098*es(T)/Math.pow(T+237.3,2);}
+function pressure(z){return 101.3*Math.pow((293-0.0065*z)/293,5.26);}
+function doyFromKey(k){const [y,m,d]=k.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(y,0,0))/864e5);}
+function solarDecl(J){return 0.409*Math.sin(2*PI*J/365-1.39);}
+function dr(J){return 1+0.033*Math.cos(2*PI*J/365);}
+function RaDaily(lat,J){const p=rad(lat),d=solarDecl(J),ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(p)*Math.tan(d))));
+  return 24*60/PI*0.0820*dr(J)*(ws*Math.sin(p)*Math.sin(d)+Math.cos(p)*Math.cos(d)*Math.sin(ws));}
+function eaDaily(r){
+  if(isNum(r.ea))return r.ea;if(isNum(r.Td))return es(r.Td);
+  if(isNum(r.RHmax)&&isNum(r.RHmin)&&isNum(r.Tmax)&&isNum(r.Tmin))return (es(r.Tmin)*r.RHmax/100+es(r.Tmax)*r.RHmin/100)/2;
+  if(isNum(r.RH)&&isNum(r.Tmax)&&isNum(r.Tmin))return r.RH/100*(es(r.Tmax)+es(r.Tmin))/2;return null;}
+function eaHourly(r){if(isNum(r.ea))return r.ea;if(isNum(r.Td))return es(r.Td);if(isNum(r.RH)&&isNum(r.T))return r.RH/100*es(r.T);return null;}
+function etoDaily(r,o){
+  const {Tmax,Tmin,u2,Rs}=r;if(![Tmax,Tmin,u2,Rs].every(isNum))return null;
+  const ea=eaDaily(r);if(!isNum(ea))return null;
+  const z=o.z||0,Tm=(Tmax+Tmin)/2,g=0.000665*pressure(z),D=delta(Tm),esv=(es(Tmax)+es(Tmin))/2;
+  const Ra=RaDaily(o.lat,o.J),Rso=(0.75+2e-5*z)*Ra,ratio=Rso>0?Math.min(Rs/Rso,1):0.8;
+  const Rnl=4.903e-9*(Math.pow(Tmax+273.16,4)+Math.pow(Tmin+273.16,4))/2*(0.34-0.14*Math.sqrt(Math.max(ea,0)))*(1.35*ratio-0.35);
+  const Rn=0.77*Rs-Rnl;
+  return (0.408*D*Rn+g*900/(Tm+273)*u2*(esv-ea))/(D+g*(1+0.34*u2));
+}
+function etoHourly(r,o){
+  const {T,u2,Rs}=r;if(![T,u2,Rs].every(isNum))return null;
+  const ea=eaHourly(r);if(!isNum(ea))return null;
+  const z=o.z||0,g=0.000665*pressure(z),D=delta(T),J=o.J,p=rad(o.lat),dec=solarDecl(J);
+  const b=2*PI*(J-81)/364,Sc=0.1645*Math.sin(2*b)-0.1255*Math.cos(b)-0.025*Math.sin(b);
+  const w=PI/12*((o.hourEnd-0.5+0.06667*(o.Lz-o.Lm)+Sc)-12);
+  const ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(p)*Math.tan(dec))));
+  const w1=Math.max(w-PI/24,-ws),w2=Math.min(w+PI/24,ws);
+  let Ra=0;if(w1<w2)Ra=12*60/PI*0.0820*dr(J)*((w2-w1)*Math.sin(p)*Math.sin(dec)+Math.cos(p)*Math.cos(dec)*(Math.sin(w2)-Math.sin(w1)));
+  Ra=Math.max(Ra,0);const Rso=(0.75+2e-5*z)*Ra;
+  const beta=Math.asin(Math.max(-1,Math.min(1,Math.sin(p)*Math.sin(dec)+Math.cos(p)*Math.cos(dec)*Math.cos(w))));
+  const st=o.state||{};let fcd;
+  if(beta>0.3&&Rso>0){fcd=1.35*Math.min(Math.max(Rs/Rso,0.3),1)-0.35;st.fcd=fcd;}
+  else fcd=isNum(st.fcd)?st.fcd:(isNum(o.fcdDefault)?o.fcdDefault:0.7);
+  fcd=Math.max(0.05,Math.min(1,fcd));
+  const Rnl=2.042e-10*fcd*(0.34-0.14*Math.sqrt(Math.max(ea,0)))*Math.pow(T+273.16,4);
+  const Rn=0.77*Rs-Rnl,day=Rn>0,G=day?0.1*Rn:0.5*Rn;
+  const Cd=day?(isNum(o.cdDay)?o.cdDay:0.24):(isNum(o.cdNight)?o.cdNight:0.96);
+  return (0.408*D*(Rn-G)+g*37/(T+273)*u2*(es(T)-ea))/(D+g*(1+Cd*u2));
+}
+// ---------- time keys: hourly key = hours since epoch of the instant the hour ENDS ----------
+const pad=n=>String(n).padStart(2,'0');
+function dayKey(y,m,d){return y+'-'+pad(m)+'-'+pad(d);}
+function hIdxFromPST(dk,he){const [y,m,d]=dk.split('-').map(Number);return Date.UTC(y,m-1,d,he+8)/36e5;}
+function pstFromHIdx(h){const ms=(h-8)*36e5,dt=new Date(ms),hr=dt.getUTCHours();
+  if(hr===0){const p=new Date(ms-864e5);return {dateKey:dayKey(p.getUTCFullYear(),p.getUTCMonth()+1,p.getUTCDate()),hourEnd:24};}
+  return {dateKey:dayKey(dt.getUTCFullYear(),dt.getUTCMonth()+1,dt.getUTCDate()),hourEnd:hr};}
+function hLabel(h){const p=pstFromHIdx(h);return p.dateKey+' '+pad(p.hourEnd)+':00';}
+function keyMs(step,k){if(step==='hourly')return (k-8)*36e5;const a=k.split('-').map(Number);return step==='daily'?Date.UTC(a[0],a[1]-1,a[2]):Date.UTC(a[0],a[1]-1,15);}
+function keyMonth(step,k){return step==='hourly'?Number(pstFromHIdx(k).dateKey.slice(5,7)):Number(k.slice(5,7));}
+function daysInMonth(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate();}
+function addDays(key,n){const [y,m,d]=key.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d+n));return dayKey(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate());}
+function chunkRange(d0,d1,days){const out=[];let s=d0;while(s<=d1){let e=addDays(s,days-1);if(e>d1)e=d1;out.push([s,e]);s=addDays(e,1);}return out;}
+// ---------- units ----------
+function convUnit(v,unit,kind){
+  if(!isNum(v))return null;const u=(unit||'').toLowerCase();
+  if(kind==='temp')return /\bf\b|°f|\(f\)|deg f|fahr/.test(u)?(v-32)/1.8:v;
+  if(kind==='len')return /\bin\b|\(in\)|inch/.test(u)?v*25.4:v;
+  if(kind==='wind'){if(/mph/.test(u))return v*0.44704;if(/km\/h|kmh/.test(u))return v/3.6;return v;}
+  if(kind==='vp'){if(/mbar|hpa/.test(u))return v/10;if(/inhg/.test(u))return v*3.38639;return v;}
+  if(kind==='radD'){if(/ly/.test(u))return v*0.04184;if(/mj/.test(u))return v;if(/kw-?hr|kwh/.test(u))return v*3.6;return v*0.0864;}
+  if(kind==='radH'){if(/ly/.test(u))return v*0.04184e6/3600;if(/mj/.test(u))return v*1e6/3600;if(/kw-?hr|kwh/.test(u))return v*1000;return v;}
+  return v;
+}
+// ---------- CIMIS station table (DWR 'i04 CIMIS Weather Stations' layer; elevation ft) ----------
+const STATIONS_RAW='1|Fresno/F.S.U. USDA|36.814|-119.732|340\n2|FivePoints|36.336222|-120.112906|285\n3|Beach /Santa Cruz CO|36.881|-121.793|10\n4|Webb /Santa Cruz CO|36.972|-121.726|230\n5|Shafter|35.532695|-119.281862|360\n6|Davis|38.535794|-121.776385|60\n7|Firebaugh/Telles|36.851248|-120.59098|185\n8|Gerber|40.044065|-122.165408|250\n9|Lamont|35.238|-118.894|406\n10|Bakersfield/Greenlee|35.077222|-119.082211|400\n11|Bakersfield/Bonanza|35.16|-119.181|290\n12|Durham|39.608639|-121.824431|130\n13|Camino|38.752307|-120.73387|2780\n14|Orland|39.739|-122.171|235\n15|Stratford|36.158138|-119.851408|193\n16|San Juan|36.905|-121.703|44\n17|El Centro|32.846|-115.448|-86\n18|Westmorland|33.077|-115.614|-195\n19|Castroville|36.768256|-121.773772|9\n20|Corcoran|36.04|-119.573|190\n21|Kettleman|35.86775|-119.8949|340\n22|Caruthers|36.49|-119.779|238\n23|King City|36.174|-121.117|300\n24|Thermal|33.631|-116.112|-120\n25|Rancho Mirage|33.764|-116.424|240\n26|Lost Hills|35.505|-119.69|410\n27|Zamora|38.808|-121.908|50\n28|Soledad|36.447|-121.364|170\n29|Cantua Creek|36.516|-120.314|275\n30|Nicolaus|38.8706|-121.546075|32\n31|McFarland/Kern Farms|35.703|-119.152|480\n32|Colusa|39.226861|-122.0248|55\n33|Visalia|36.301|-119.223|350\n34|Rancho California|33.489|-117.199|1820\n35|Bishop|37.358606|-118.405471|4170\n36|Blythe|33.655|-114.558|270\n37|USDA Salinas|36.62|-121.545|120\n38|Santa Maria|34.954|-120.384|270\n39|Parlier|36.597481|-119.50412|337\n40|Mendota/MuriettaUSDA|36.683|-120.387|187\n41|Calipatria/Mulberry|33.043151|-115.415835|-110\n42|Lodi|38.109|-121.346|23\n43|McArthur|41.063767|-121.456019|3310\n44|U.C. Riverside|33.964942|-117.336983|1020\n45|San Diego|32.787|-117.135|370\n46|Macdoel|41.792|-122.064|4254\n47|Brentwood|37.928154|-121.65973|45\n48|Tulelake|42.003|-121.427|4042\n49|Oceanside|33.256|-117.32|50\n50|Thermal|33.646|-116.242|-30\n51|Healdsburg|38.662|-122.866|180\n52|San Luis Obispo|35.305442|-120.661783|330\n53|Greenfield|36.341|-121.257|270\n54|Blackwells Corner|35.649861|-119.9593|705\n55|Palm Desert|33.73|-116.382|200\n56|Los Banos|37.09745|-120.754227|95\n57|Buntingville|40.289799|-120.433948|4005\n58|Santa Paula|34.302|-119.119|175\n59|Tehachapi|35.114|-118.439|4110\n60|Barstow|34.903|-117.115|2180\n61|Orland|39.691782|-122.153481|198\n62|Temecula|33.48665|-117.228269|1420\n63|Novato|38.121|-122.543|25\n64|Santa Ynez|34.583144|-120.079239|478\n65|Walnut Creek|37.914|-122.082|440\n66|San Diego|32.733|-117.135|370\n67|Goleta|34.432|-119.839|30\n68|Seeley|32.759575|-115.732067|-38\n69|San Jose|37.326|-121.95|125\n70|Manteca|37.834822|-121.223194|38\n71|Modesto|37.645222|-121.187764|35\n72|Palo Verde|33.388|-114.723|230\n73|Hollywood Hills|34.147|-118.318|560\n74|Escondido|33.09|-116.973|450\n75|Irvine|33.68845|-117.721178|410\n76|Betteravia|34.924|-120.512|160\n77|Oakville|38.428475|-122.410206|199\n78|Pomona|34.056589|-117.813069|720\n79|Angwin|38.549|-122.421|1720\n80|Fresno State|36.820833|-119.742308|339\n81|Shenandoah Valley|38.523|-120.804|1550\n82|Claremont|34.13|-117.696|1620\n83|Santa Rosa|38.40355|-122.799931|80\n84|Browns Valley|39.252561|-121.315669|940\n85|Hopland|39.006747|-123.080122|1128\n86|Lindcove|36.360647|-119.059344|474\n87|Meloland|32.806183|-115.446258|-55\n88|Cuyama|34.942525|-119.6738|2192\n89|Salinas South|36.609444|-121.5293|160\n90|Alturas|41.438214|-120.480308|4405\n91|Tulelake FS|41.958869|-121.472372|4035\n92|Kesterson|37.231861|-120.880819|75\n93|Lamont|35.286|-118.929|382\n94|Goleta Foothills|34.471579|-119.869484|626\n95|Watsonville|36.886|-121.809|100\n96|Woodside|37.453|-122.28|560\n97|Port Hueneme|34.173|-119.2|18\n98|Ramona|33.049|-116.938|1340\n99|Santa Monica|34.044311|-118.476886|358\n100|Fremont|37.525|-121.968|40\n101|Piru|34.402222|-118.789167|640\n102|El Dorado|33.797|-118.094|17\n103|Windsor|38.526822|-122.813886|90\n104|De Laveaga|36.997831|-121.996863|314\n105|Westlands|36.634028|-120.381811|191\n106|Sanel Valley|38.982737|-123.088704|549\n107|Santa Barbara|34.437352|-119.737329|250\n108|Gerber Dryland|40.043|-122.162|245\n109|Carneros|38.219503|-122.354964|14\n110|Newberry Springs|34.84|-116.642|1929\n111|Green Valley Road|36.943964|-121.763942|110\n112|San Ardo|36.079|-120.958|374\n113|King City-Oasis Rd.|36.121275|-121.084455|552\n114|Arroyo Seco|36.347415|-121.291248|235\n115|Gonzales|36.515|-121.51|146\n116|Salinas North|36.716806|-121.691889|61\n117|Victorville|34.475914|-117.263514|2890\n118|Cathedral City|33.841387|-116.478729|421\n119|Putah Creek|38.495|-122.004|180\n120|Guadalupe|34.962|-120.548|110\n121|Dixon|38.415564|-121.786911|37\n122|Hastings Tract|38.283047|-121.790616|10\n123|Suisun Valley|38.233972|-122.116994|35\n124|Panoche|36.890096|-120.731665|183\n125|Arvin-Edison|35.20581|-118.778437|508\n126|San Benito|36.854875|-121.362693|340\n127|Salton West|33.327703|-115.944842|-225\n128|Salton East|33.220186|-115.580117|-226\n129|Pajaro|36.902778|-121.741931|65\n130|Temecula East|33.556|-117.037|1500\n131|Fair Oaks|38.649964|-121.218872|265\n132|Morgan Hill|37.151534|-121.63633|400\n133|Glendale|34.196531|-118.230203|1076\n134|Barstow NE|34.884267|-116.979861|2068\n135|Blythe NE|33.662869|-114.558108|275\n136|Oasis|33.523694|-116.15575|12\n137|Temecula East II|33.558017|-117.031661|1536\n138|Famoso|35.603513|-119.212587|415\n139|Winters|38.501258|-121.978528|136\n140|Twitchell Island|38.121739|-121.674455|0\n141|Mecca|33.536894|-115.992803|-180\n142|Orange Cove|36.721083|-119.389028|470\n143|San Juan Valley|36.822926|-121.467934|268\n144|Petaluma East|38.266428|-122.616464|97\n145|Madera|37.016528|-120.186394|230\n146|Belridge|35.505833|-119.691144|410\n147|Otay Lake|32.628208|-116.939281|580\n148|Merced|37.314139|-120.3867|200\n149|Oakland Foothills|37.780653|-122.18015|145\n150|Miramar|32.885847|-117.143142|445\n151|Ripley|33.532222|-114.633889|251\n152|Camarillo|34.219386|-118.992439|130\n153|Escondido SPV|33.08105|-116.975697|390\n154|Salton Sea North|33.549|-115.916|-200\n155|Bryte (Experimental)|38.599158|-121.540406|40\n156|Oxnard|34.233639|-119.196922|48\n157|Point San Pedro|37.995478|-122.467656|5\n158|Bennett Valley|38.419439|-122.658719|270\n159|Monrovia|34.146372|-117.985797|595\n160|San Luis Obispo West|35.335267|-120.735652|285\n161|Patterson|37.438944|-121.138511|183\n162|Indio|33.746|-116.258|40\n163|Atascadero|35.472556|-120.648142|885\n164|Valley of the Moon|38.312|-122.499|155\n165|Sisquoc|34.841878|-120.212736|536\n166|Lodi West|38.129641|-121.386323|11\n167|Tracy|37.725881|-121.475517|82\n168|Denair|37.552922|-120.779285|140\n169|Porterville|36.082272|-119.093178|400\n170|Concord|38.015372|-122.020278|35\n171|Union City|37.598758|-122.053233|16\n172|Lost Hills NW|35.734|-119.749|225\n173|Torrey Pines|32.901867|-117.250458|335\n174|Long Beach|33.798697|-118.094792|17\n175|Palo Verde II|33.38307|-114.719385|230\n176|La Quinta|33.686|-116.306|42\n177|Watsonville West|36.9|-121.813|212\n178|Moraga|37.837614|-122.140739|510\n179|Winchester|33.663325|-117.093383|1452\n180|Westmorland West|33.124|-115.803|-218\n181|Westmorland North|33.080733|-115.6857|-200\n182|Delano|35.833059|-119.255846|300\n183|Owens Lake North|36.488468|-117.919428|3558\n184|San Diego II|32.72948|-117.139488|255\n185|UC-Mex|32.411|-115.197|39\n186|UC-San Luis|32.492658|-114.826164|93\n187|Black Point|38.090933|-122.526703|1\n188|Madera II|37.01676|-120.148802|242\n189|Owens Lake South|36.358628|-117.943869|3564\n190|Five Points South West|36.382028|-120.22985|270\n191|Pleasanton|37.663969|-121.885033|335\n192|Lake Arrowhead|34.25598|-117.218463|5148\n193|Pacific Grove|36.63324|-121.934847|38\n194|Oakdale|37.720739|-120.852101|183\n195|Auburn|38.887603|-121.102908|935\n196|Esparto|38.691786|-122.013808|174\n197|Palmdale|34.614981|-118.032492|2550\n198|Santa Paula|34.324639|-119.104875|218\n199|Big Bear Lake|34.237645|-116.865853|6910\n200|Indio 2|33.748586|-116.252903|40\n201|UC-Andrade|32.674353|-115.044381|120\n202|Nipomo|35.028281|-120.560033|255\n203|Alpaugh|35.862569|-119.5037|210\n204|Santa Clarita|34.426361|-118.517583|1410\n205|Coalinga|36.175833|-120.36027|730\n206|Denair II|37.545869|-120.754531|150\n207|Borrego Springs|33.268447|-116.36505|578\n208|La Quinta II|33.678151|-116.272921|36\n209|Watsonville West II|36.913166|-121.823497|305\n210|Carmel|36.540942|-121.882096|75\n211|Gilroy|37.015026|-121.537043|185\n212|Hastings Tract East|38.277972|-121.740989|7\n213|El Cerrito|37.931547|-122.302714|596\n214|Salinas South II|36.625626|-121.537887|153\n215|Chatsworth|34.291331|-118.570044|1536\n216|Arleta|34.25615|-118.382905|980\n217|Moorpark|34.269031|-118.849319|718\n218|Thermal South|33.595736|-116.158761|-146\n219|West Hills|34.214197|-118.644769|926\n220|Palmdale Central|34.59231|-118.127464|2630\n221|Cadiz Valley|34.513611|-115.510556|797\n222|Gerber South|40.028778|-122.15575|246\n223|North Hollywood|34.142911|-118.36632|570\n224|Shasta College|40.625499|-122.310887|592\n225|Scott Valley|41.577778|-122.838125|2733\n226|Woodland|38.672722|-121.811722|82\n227|Plymouth|38.508333|-120.79972|1520\n228|Diamond Springs|38.636111|-120.793056|2050\n229|Laguna Seca|36.570101|-121.786499|320\n230|Santa Barbara II|34.405556|-119.715|440\n231|Lompoc|34.672222|-120.513056|55\n232|Santa Maria II|34.913472|-120.464778|215\n233|Joshua Tree|34.138104|-116.213508|2479\n234|Newberry Springs II|34.883472|-116.810247|1930\n235|Verona|38.797944|-121.611361|24\n236|Macdoel II|41.802476|-121.996159|4265\n237|Temecula East III|33.55281|-117.043302|1530\n238|Moreno Valley|33.899914|-117.171325|1604\n239|Hemet|33.664747|-116.955121|1768\n240|Perris - Menifee|33.756308|-117.197142|1421\n241|San Clemente|33.462405|-117.586497|224\n242|Staten Island|38.192386|-121.510339|-10\n243|Ryde|38.249622|-121.555528|-10\n244|Biggs|39.386632|-121.835263|72\n245|Coto de Caza|33.621667|-117.585278|846\n246|Markleeville|38.773409|-119.79193|5517\n247|Jersey Island|38.033386|-121.701247|-12\n248|Holt|37.93218|-121.397461|-3\n249|Ripon|37.755597|-121.266153|20\n250|Williams|39.210667|-122.168889|69\n251|Highland|34.112042|-117.1857|1275\n252|Soledad II|36.456728|-121.344388|214\n253|Pescadero|37.255333|-122.3708|47\n254|Oakland Metro|37.718167|-122.197111|14\n255|Chino|33.98535|-117.656528|637\n256|Lancaster|34.759475|-117.991997|2340\n257|Ridgecrest|35.659128|-117.636925|2234\n258|Lemon Cove|36.376917|-119.037972|498\n259|Ferndale Plain|40.604467|-124.243186|21\n260|Montague|41.798331|-122.463425|2663\n261|Gazelle|41.533989|-122.532279|2743\n262|Linden|38.06569|-121.071747|111\n263|Smith River|41.894592|-124.16504|22\n264|Sierra Valley Center|39.777452|-120.273609|4898\n265|Paso Robles|35.692266|-120.64855|764\n266|Shandon|35.643787|-120.403229|1105\n267|Johnstonville|40.364578|-120.559397|4112\n268|Nubieber|||\n271|Pauma Valley|||\n273|WildHawk|||';
+const ACTIVE_IDS=[2, 5, 6, 7, 13, 15, 35, 39, 41, 43, 44, 47, 52, 64, 70, 71, 75, 77, 78, 80, 83, 84, 87, 88, 90, 91, 99, 104, 105, 106, 107, 113, 114, 116, 117, 124, 125, 126, 129, 131, 135, 136, 139, 140, 143, 144, 146, 147, 150, 151, 152, 153, 157, 158, 159, 160, 163, 165, 170, 171, 173, 174, 178, 179, 181, 182, 183, 184, 187, 189, 191, 192, 193, 194, 195, 197, 199, 200, 202, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 231, 232, 233, 235, 236, 237, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 271, 273];
+const STATIONS=STATIONS_RAW.split('\n').map(l=>{const [no,name,lat,lon,ft]=l.split('|');return {no:+no,name,lat:lat===''?null:+lat,lon:lon===''?null:+lon,elev_m:ft===''?null:Math.round(+ft*0.3048*10)/10,active:ACTIVE_IDS.includes(+no)};});
+function lookupStation(id){const n=parseInt(String(id).replace(/\D/g,''),10);return STATIONS.find(s=>s.no===n)||null;}
+// ---------- CIMIS hourly / daily CSV ----------
+const QC_BAD=['M','R','S','N','I'],QC_STRICT=['Y','A','H'];
+function qcOk(q,strict){q=(q||'').trim().toUpperCase();if(!q)return true;if(QC_BAD.includes(q))return false;if(strict&&QC_STRICT.includes(q))return false;return true;}
+function splitCSV(line,sep){sep=sep||',';const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];
+  if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}else if(c==='"')q=true;else if(c===sep){out.push(cur);cur='';}else cur+=c;}
+  out.push(cur);return out.map(s=>s.trim());}
+function parseCimisCSV(text,strict){
+  const lines=text.replace(/^﻿/,'').replace(/\r/g,'').split('\n').filter(l=>l.trim().length);
+  const hi=lines.findIndex(l=>/(^|[,;\t])\s*"?date"?\s*([,;\t]|$)/i.test(l));
+  if(hi<0)throw new Error('No "Date" column header found');
+  const sep=(lines[hi].match(/;/g)||[]).length>(lines[hi].match(/,/g)||[]).length?';':(lines[hi].includes('\t')&&!lines[hi].includes(',')?'\t':',');
+  const H=splitCSV(lines[hi],sep),lc=H.map(h=>h.toLowerCase());
+  const hourCol=lc.findIndex(h=>/^hour/.test(h)),daily=hourCol<0;
+  const dateCol=lc.findIndex(h=>h==='date'||/^date\b/.test(h));
+  const stnCol=lc.findIndex(h=>/stn id|station id|^stn$|^station$/.test(h)),stnNameCol=lc.findIndex(h=>/stn name|station name/.test(h));
+  const latCol=lc.findIndex(h=>/^lat/.test(h)),lonCol=lc.findIndex(h=>/^lon/.test(h)),elCol=lc.findIndex(h=>/^elev/.test(h));
+  const rules=daily?[[/^(asce\s*)?eto\b/,'ETo','len'],[/precip/,'P','len'],[/sol\w*\s*rad/,'Rs','radD'],[/vap\w*\s*pres/,'ea','vp'],
+    [/max\w*\s*air\s*temp/,'Tmax','temp'],[/min\w*\s*air\s*temp/,'Tmin','temp'],[/(avg|mean)\w*\s*air\s*temp/,'Tmean','temp'],
+    [/max\w*\s*rel\s*hum/,'RHmax','pct'],[/min\w*\s*rel\s*hum/,'RHmin','pct'],[/(avg|mean)\w*\s*rel\s*hum/,'RH','pct'],[/dew\s*p/,'Td','temp'],[/wind\s*speed/,'u2','wind']]
+   :[[/^(asce\s*)?eto\b/,'ETo','len'],[/precip/,'P','len'],[/sol\w*\s*rad/,'Rs','radH'],[/vap\w*\s*pres/,'ea','vp'],
+    [/air\s*temp/,'T','temp'],[/rel\s*hum/,'RH','pct'],[/dew\s*p/,'Td','temp'],[/wind\s*speed/,'u2','wind']];
+  const cols=[],used=new Set();
+  for(const [re,name,kind] of rules){
+    const i=lc.findIndex((h,j)=>!used.has(j)&&re.test(h)&&!/etr|qc|run|dir|soil|net/.test(h.replace(/\(.*\)/,'')));
+    if(i>=0){used.add(i);const unit=(H[i].match(/\(([^)]*)\)/)||[])[1]||'';const qc=(lc[i+1]||'').startsWith('qc')?i+1:-1;cols.push({i,name,kind,unit,qc});}
+  }
+  const map=new Map();let dropped=0,stn=null,stnName=null,lat=null,lon=null,elev=null,elevUnit=(H[elCol]||'');
+  for(let li=hi+1;li<lines.length;li++){
+    const c=splitCSV(lines[li],sep);if(c.length<3)continue;const ds=c[dateCol];if(!ds)continue;
+    let dk;
+    if(/^\d{4}-\d{1,2}-\d{1,2}/.test(ds)){const [y,m,d]=ds.slice(0,10).split('-').map(Number);dk=dayKey(y,m,d);}
+    else{const mm=ds.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(!mm)continue;dk=dayKey(+mm[3],+mm[1],+mm[2]);}
+    if(stn===null&&stnCol>=0)stn=c[stnCol];if(stnName===null&&stnNameCol>=0)stnName=c[stnNameCol];
+    if(lat===null&&latCol>=0&&isFinite(parseFloat(c[latCol])))lat=parseFloat(c[latCol]);
+    if(lon===null&&lonCol>=0&&isFinite(parseFloat(c[lonCol])))lon=parseFloat(c[lonCol]);
+    if(elev===null&&elCol>=0&&isFinite(parseFloat(c[elCol])))elev=parseFloat(c[elCol])*(/ft|feet/i.test(elevUnit)?0.3048:1);
+    let key=dk;
+    if(!daily){let hs=String(c[hourCol]).replace(/\D/g,''),hr=parseInt(hs,10);if(hs.length>=3)hr=Math.round(hr/100);
+      if(!isFinite(hr)||hr<0||hr>24)continue;if(hr===0)hr=24; // some exports use 0000 for the last hour; treated as hour 24 of the date
+      key=hIdxFromPST(dk,hr);}
+    const r=map.get(key)||{};
+    for(const col of cols){const s=c[col.i];if(s===undefined||s===''||s==='--')continue;const v=Number(s);if(!isFinite(v))continue;
+      if(col.qc>=0&&!qcOk(c[col.qc],strict)){dropped++;continue;}
+      r[col.name]=col.kind==='pct'?v:convUnit(v,col.unit,col.kind);}
+    map.set(key,r);
+  }
+  if(lon!==null&&lon>0)lon=-lon;
+  return {step:daily?'daily':'hourly',map,dropped,stn,stnName,lat,lon,elev,cols:cols.map(c=>c.name+(c.unit?' ('+c.unit+')':''))};
+}
+// ---------- NASA POWER hourly ----------
+const POWER_HOURLY='T2M,RH2M,T2MDEW,WS2M,ALLSKY_SFC_SW_DWN,PRECTOTCORR';
+function parsePowerHourly(js,out){
+  out=out||new Map();const P=js&&js.properties&&js.properties.parameter;if(!P)throw new Error('Unexpected POWER response');
+  const units={},meta=js.parameters||{};for(const k in meta)units[k]=meta[k].units||meta[k].unit||'';
+  const fill=(js.header&&js.header.fill_value)!==undefined?js.header.fill_value:-999;
+  const map={T2M:'T',RH2M:'RH',T2MDEW:'Td',WS2M:'u2',ALLSKY_SFC_SW_DWN:'Rs',PRECTOTCORR:'P'};
+  for(const par in map){const ser=P[par];if(!ser)continue;
+    for(const ts in ser){const v=ser[ts];if(v===null||v===fill||v<=-999)continue;
+      const key=Date.UTC(+ts.slice(0,4),+ts.slice(4,6)-1,+ts.slice(6,8),+ts.slice(8,10))/36e5+1; // stamp = hour start (UTC)
+      const r=out.get(key)||{};r[map[par]]=par==='ALLSKY_SFC_SW_DWN'?convUnit(v,units[par]||'Wh','radH'):v;out.set(key,r);}}
+  return {map:out,units};
+}
+// ---------- Open-Meteo hourly (UTC) ----------
+const OM_HOURLY='temperature_2m,relative_humidity_2m,dew_point_2m,wind_speed_10m,shortwave_radiation,precipitation,et0_fao_evapotranspiration';
+const U10=4.87/Math.log(67.8*10-5.42);
+function parseOMHourly(js,out){
+  out=out||new Map();const h=js.hourly;if(!h||!h.time)throw new Error('Unexpected Open-Meteo response');
+  for(let i=0;i<h.time.length;i++){const s=h.time[i];const key=Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10),+s.slice(11,13))/36e5;
+    const g=a=>(a&&isNum(a[i]))?a[i]:null,r=out.get(key)||{};
+    const v={T:g(h.temperature_2m),RH:g(h.relative_humidity_2m),Td:g(h.dew_point_2m),u2:g(h.wind_speed_10m),Rs:g(h.shortwave_radiation),P:g(h.precipitation),ETo:g(h.et0_fao_evapotranspiration)};
+    if(v.u2!==null)v.u2*=U10;for(const k in v)if(v[k]!==null)r[k]=v[k];out.set(key,r);}
+  return out;
+}
+// ---------- derive / aggregate ----------
+function deriveHourly(map,site){
+  const keys=[...map.keys()].sort((a,b)=>a-b),state={};
+  for(const h of keys){const r=map.get(h),p=pstFromHIdx(h),ea=eaHourly(r);
+    if(isNum(ea)){r.ea_d=ea;if(isNum(r.T))r.VPD=Math.max(0,es(r.T)-ea);if(!isNum(r.RH)&&isNum(r.T))r.RH=Math.min(100,100*ea/es(r.T));}
+    r.ETo_pm=etoHourly({T:r.T,u2:r.u2,Rs:isNum(r.Rs)?r.Rs*0.0036:null,RH:r.RH,Td:r.Td,ea:r.ea},{lat:site.lat,z:site.z,J:doyFromKey(p.dateKey),hourEnd:p.hourEnd,Lz:120,Lm:-site.lon,state});}
+}
+const MEAN_H=['T','RH','Td','ea_d','VPD','u2'],SUM_H=['Rs','P','ETo','ETo_pm'];
+function aggDaily(hourly,site,minH){
+  const g=new Map();
+  for(const [h,r] of hourly){const dk=pstFromHIdx(h).dateKey;let a=g.get(dk);if(!a){a={};g.set(dk,a);}
+    for(const v of MEAN_H.concat(SUM_H))if(isNum(r[v]))(a[v]=a[v]||[]).push(r[v]);}
+  const out=new Map(),M=x=>x.reduce((s,q)=>s+q,0)/x.length,S=x=>x.reduce((s,q)=>s+q,0);
+  for(const [dk,a] of g){const r={};
+    if(a.T&&a.T.length>=minH){r.Tmax=Math.max(...a.T);r.Tmin=Math.min(...a.T);r.Tmean=M(a.T);}
+    if(a.RH&&a.RH.length>=minH){r.RH=M(a.RH);r.RHmax=Math.max(...a.RH);r.RHmin=Math.min(...a.RH);}
+    for(const v of ['Td','ea_d','VPD','u2'])if(a[v]&&a[v].length>=minH)r[v]=M(a[v]);
+    for(const v of SUM_H)if(a[v]&&a[v].length>=24)r[v]=S(a[v])*(v==='Rs'?0.0036:1);
+    r.ETo_fao=etoDaily({Tmax:r.Tmax,Tmin:r.Tmin,RHmax:r.RHmax,RHmin:r.RHmin,ea:r.ea_d,u2:r.u2,Rs:r.Rs},{lat:site.lat,z:site.z,J:doyFromKey(dk)});
+    if(r.ETo_fao===null)delete r.ETo_fao;
+    out.set(dk,r);}
+  return out;
+}
+function deriveDailyObs(map,site){
+  for(const [dk,r] of map){
+    if(!isNum(r.Tmean)&&isNum(r.Tmax)&&isNum(r.Tmin))r.Tmean=(r.Tmax+r.Tmin)/2;
+    const ea=eaDaily(r);if(isNum(ea))r.ea_d=ea;
+    const e=etoDaily({Tmax:r.Tmax,Tmin:r.Tmin,RHmax:r.RHmax,RHmin:r.RHmin,ea:r.ea_d,u2:r.u2,Rs:r.Rs},{lat:site.lat,z:site.z,J:doyFromKey(dk)});if(isNum(e))r.ETo_fao=e;
+  }
+}
+function setDailyVPD(map){for(const r of map.values()){if(isNum(r.Tmax)&&isNum(r.Tmin)&&isNum(r.ea_d))r.VPD=Math.max(0,(es(r.Tmax)+es(r.Tmin))/2-r.ea_d);else delete r.VPD;}}
+function aggMonthly(daily,thr){
+  const g=new Map();
+  for(const [k,r] of daily){const mk=k.slice(0,7);let a=g.get(mk);if(!a){a={};g.set(mk,a);}for(const v in r)if(isNum(r[v]))(a[v]=a[v]||[]).push(r[v]);}
+  const out=new Map(),SUM=['P','ETo','ETo_pm','ETo_fao'];
+  for(const [mk,a] of g){const [y,m]=mk.split('-').map(Number),nd=daysInMonth(y,m),r={};
+    for(const v in a){const x=a[v];if(x.length/nd*100<thr)continue;const mu=x.reduce((s,q)=>s+q,0)/x.length;r[v]=SUM.includes(v)?mu*nd:mu;}
+    out.set(mk,r);}
+  return out;
+}
+function shiftHourly(map,lag){if(!lag)return map;const o=new Map();for(const [h,r] of map)o.set(h+lag,r);return o;}
+function pearson(x,y){const n=x.length;if(n<3)return NaN;let mx=0,my=0;for(let i=0;i<n;i++){mx+=x[i];my+=y[i];}mx/=n;my/=n;let a=0,b=0,c=0;for(let i=0;i<n;i++){const p=x[i]-mx,q=y[i]-my;a+=p*q;b+=p*p;c+=q*q;}return a/Math.sqrt(b*c);}
+function bestLag(ref,src,v,maxLag){maxLag=maxLag||3;let best={lag:0,r:-2,n:0};
+  for(let L=-maxLag;L<=maxLag;L++){const xs=[],ys=[];for(const [h,r] of ref){const s=src.get(h-L);if(s&&isNum(r[v])&&isNum(s[v])){xs.push(r[v]);ys.push(s[v]);}}
+    if(xs.length<48)continue;const rr=pearson(xs,ys);if(rr>best.r)best={lag:L,r:rr,n:xs.length};}
+  return best;}
+// ---------- statistics ----------
+function gammaln(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];let y=x,t=x+5.5;t-=(x+0.5)*Math.log(t);let s=1.000000000190015;for(const ci of c)s+=ci/++y;return -t+Math.log(2.5066282746310005*s/x);}
+function betacf(a,b,x){const F=1e-300;let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<F)d=F;d=1/d;let h=d;
+  for(let m=1;m<=300;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<F)d=F;c=1+aa/c;if(Math.abs(c)<F)c=F;d=1/d;h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<F)d=F;c=1+aa/c;if(Math.abs(c)<F)c=F;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-14)break;}return h;}
+function betai(a,b,x){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(gammaln(a+b)-gammaln(a)-gammaln(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b;}
+function tTwoSided(t,df){if(!(df>0))return NaN;return betai(df/2,0.5,df/(df+t*t));}
+function ks(x,y){const a=[...x].sort((p,q)=>p-q),b=[...y].sort((p,q)=>p-q),n=a.length,m=b.length;let i=0,j=0,D=0;
+  while(i<n&&j<m){const v=Math.min(a[i],b[j]);while(i<n&&a[i]<=v)i++;while(j<m&&b[j]<=v)j++;D=Math.max(D,Math.abs(i/n-j/m));}
+  const ne=Math.sqrt(n*m/(n+m)),lam=(ne+0.12+0.11/ne)*D;let p=1;
+  if(lam>=0.3){p=0;for(let k=1;k<=100;k++){const t=2*Math.pow(-1,k-1)*Math.exp(-2*k*k*lam*lam);p+=t;if(Math.abs(t)<1e-12)break;}}
+  return {D,p:Math.max(0,Math.min(1,p))};}
+function stats(R,S){
+  const n=R.length;if(n<3)return {n};
+  let mr=0,ms=0;for(let i=0;i<n;i++){mr+=R[i];ms+=S[i];}mr/=n;ms/=n;
+  let se=0,ae=0,sd=0,srr=0,sss=0,srs=0,sR2=0,sSR=0,dden=0,sumR=0;
+  for(let i=0;i<n;i++){const e=S[i]-R[i];se+=e*e;ae+=Math.abs(e);sd+=e;const a=R[i]-mr,b=S[i]-ms;srr+=a*a;sss+=b*b;srs+=a*b;sR2+=R[i]*R[i];sSR+=S[i]*R[i];dden+=Math.pow(Math.abs(S[i]-mr)+Math.abs(R[i]-mr),2);sumR+=R[i];}
+  const r=srs/Math.sqrt(srr*sss),slope=srs/srr,sdR=Math.sqrt(srr/n),sdS=Math.sqrt(sss/n),mbe=sd/n;
+  // paired t with lag-1 autocorrelation-adjusted n
+  let ve=0,ac=0;for(let i=0;i<n;i++){const e=S[i]-R[i]-mbe;ve+=e*e;if(i<n-1)ac+=e*(S[i+1]-R[i+1]-mbe);}
+  const rho=ve>0?ac/ve:0,neff=Math.max(2,Math.min(n,n*(1-rho)/(1+rho))),sde=Math.sqrt(ve/(n-1));
+  const t=sde>0?mbe/(sde/Math.sqrt(neff)):(mbe===0?0:Infinity);
+  const k=ks(R,S);
+  return {n,meanR:mr,meanS:ms,sdR,sdS,MBE:mbe,MAE:ae/n,RMSE:Math.sqrt(se/n),rRMSE:100*Math.sqrt(se/n)/Math.abs(mr),PBIAS:100*sd/sumR,
+    r,R2:r*r,slope,intercept:ms-slope*mr,slope0:sSR/sR2,NSE:1-se/srr,KGE:1-Math.sqrt((r-1)**2+(sdS/sdR-1)**2+(ms/mr-1)**2),d:1-se/dden,
+    sdn:sdS/sdR,cRMSEn:Math.sqrt(Math.max(0,1+(sdS/sdR)**2-2*(sdS/sdR)*r)),rho1:rho,neff,t,p:isFinite(t)?tTwoSided(Math.abs(t),neff-1):0,KS:k.D,KSp:k.p};
+}
+root.Core={es,delta,pressure,RaDaily,etoDaily,etoHourly,eaDaily,eaHourly,doyFromKey,dayKey,hIdxFromPST,pstFromHIdx,hLabel,keyMs,keyMonth,addDays,chunkRange,
+  convUnit,parseCimisCSV,STATIONS,lookupStation,deriveDailyObs,setDailyVPD,POWER_HOURLY,parsePowerHourly,OM_HOURLY,U10,parseOMHourly,deriveHourly,aggDaily,aggMonthly,shiftHourly,bestLag,pearson,
+  tTwoSided,ks,stats,isNum,daysInMonth};
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+
+<!-- ======================= APP ======================= -->
+<script>
+(function(){
+'use strict';
+const C=window.Core,$=id=>document.getElementById(id),isNum=C.isNum;
+const SRC={cimis:{name:'CIMIS',color:'#1b2530',short:'CIMIS'},nasa:{name:'NASA POWER',color:'#e07b16',short:'NASA'},om:{name:'Open-Meteo',color:'#1e88c8',short:'OM'}};
+const PAIRS=[['cimis','nasa'],['cimis','om'],['nasa','om']];
+const STEPS=['hourly','daily','monthly'],STEPLAB={hourly:'H',daily:'D',monthly:'M'};
+const VARS={
+  hourly:[['ETo','ETo native','mm h⁻¹'],['ETo_pm','ETo recomputed (ASCE PM)','mm h⁻¹'],['T','Air temperature','°C'],['RH','Relative humidity','%'],
+    ['Td','Dew point','°C'],['ea_d','Vapour pressure ea','kPa'],['VPD','VPD','kPa'],['u2','Wind speed u₂','m s⁻¹'],['Rs','Solar radiation Rs','W m⁻²'],['P','Precipitation','mm h⁻¹']],
+  daily:[['ETo','ETo native (Σ hourly)','mm d⁻¹'],['ETo_pm','ETo Σ hourly ASCE PM','mm d⁻¹'],['ETo_fao','ETo FAO-56 daily PM','mm d⁻¹'],['Tmax','Tmax','°C'],['Tmin','Tmin','°C'],['Tmean','Tmean','°C'],
+    ['RH','RH mean','%'],['RHmax','RH max','%'],['RHmin','RH min','%'],['Td','Dew point','°C'],['ea_d','Vapour pressure ea','kPa'],['VPD','VPD','kPa'],['u2','Wind speed u₂','m s⁻¹'],
+    ['Rs','Solar radiation Rs','MJ m⁻² d⁻¹'],['P','Precipitation','mm d⁻¹']],
+  monthly:[['ETo','ETo native (total)','mm mo⁻¹'],['ETo_pm','ETo Σ ASCE PM (total)','mm mo⁻¹'],['ETo_fao','ETo FAO-56 daily (total)','mm mo⁻¹'],['Tmax','Tmax (mean)','°C'],['Tmin','Tmin (mean)','°C'],['Tmean','Tmean','°C'],
+    ['RH','RH mean','%'],['Td','Dew point','°C'],['ea_d','Vapour pressure ea','kPa'],['VPD','VPD','kPa'],['u2','Wind speed u₂','m s⁻¹'],['Rs','Rs (mean daily)','MJ m⁻² d⁻¹'],['P','Precipitation (total)','mm mo⁻¹']]
+};
+// canonical rows for the consistency heat map
+const ROWS=[['ETo native',{hourly:'ETo',daily:'ETo',monthly:'ETo'}],['ETo ASCE PM',{hourly:'ETo_pm',daily:'ETo_pm',monthly:'ETo_pm'}],['ETo FAO-56 daily',{daily:'ETo_fao',monthly:'ETo_fao'}],
+  ['Temperature',{hourly:'T',daily:'Tmean',monthly:'Tmean'}],['Tmax',{daily:'Tmax',monthly:'Tmax'}],['Tmin',{daily:'Tmin',monthly:'Tmin'}],['RH',{hourly:'RH',daily:'RH',monthly:'RH'}],
+  ['Dew point',{hourly:'Td',daily:'Td',monthly:'Td'}],['ea',{hourly:'ea_d',daily:'ea_d',monthly:'ea_d'}],['VPD',{hourly:'VPD',daily:'VPD',monthly:'VPD'}],
+  ['Wind u₂',{hourly:'u2',daily:'u2',monthly:'u2'}],['Rs',{hourly:'Rs',daily:'Rs',monthly:'Rs'}],['Precipitation',{hourly:'P',daily:'P',monthly:'P'}]];
+const SHORT={ETo:'ETo',ETo_pm:'EToPM',ETo_fao:'EToFAO',T:'T',Tmean:'T',Tmax:'Tx',Tmin:'Tn',RH:'RH',RHmax:'RHx',RHmin:'RHn',Td:'Td',ea_d:'ea',VPD:'VPD',u2:'u2',Rs:'Rs',P:'P'};
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let MODE='hourly',CIMIS_RAW=null,CIMIS_TEXTS=[],RAWG={nasa:null,om:null},D=null,LAGS={nasa:{lag:0},om:{lag:0}},STATCACHE=new Map();
+const charts={};
+
+function log(msg,cls){const el=$('log'),s=document.createElement('div');if(cls)s.className=cls;s.textContent=msg;el.appendChild(s);el.scrollTop=el.scrollHeight;}
+function fmt(v,d){if(!isNum(v))return '–';const a=Math.abs(v);d=d!==undefined?d:(a>=100?1:a>=10?2:3);return v.toFixed(d);}
+function fmtP(p){if(!isNum(p))return '–';return p<0.001?'<0.001':p.toFixed(3);}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function site(){return {lat:+$('lat').value,lon:+$('lon').value,z:+$('elev').value||0};}
+function has(src,step){return D&&D[src]&&D[src][step]&&D[src][step].size>0;}
+function loaded(step){return Object.keys(SRC).filter(s=>has(s,step||'daily')||has(s,'hourly'));}
+function monthSel(){return new Set([...document.querySelectorAll('#monthsBox input')].filter(i=>i.checked).map(i=>+i.value));}
+function varMeta(step,v){return VARS[step].find(x=>x[0]===v)||[v,v,''];}
+
+// month filter
+$('monthsBox').innerHTML=MONTHS.map((m,i)=>`<label><input type="checkbox" value="${i+1}" checked>${m}</label>`).join('')+
+ `<label style="background:none;border:none"><a href="#" id="mAll" style="color:var(--acc)">all</a>&nbsp;·&nbsp;<a href="#" id="mGrow" style="color:var(--acc)">Apr–Oct</a></label>`;
+$('mAll').onclick=e=>{e.preventDefault();document.querySelectorAll('#monthsBox input').forEach(i=>i.checked=true);STATCACHE.clear();renderAll();};
+$('mGrow').onclick=e=>{e.preventDefault();document.querySelectorAll('#monthsBox input').forEach(i=>i.checked=+i.value>=4&&+i.value<=10);STATCACHE.clear();renderAll();};
+$('monthsBox').addEventListener('change',()=>{STATCACHE.clear();renderAll();});
+
+function fillVarSelect(sel,step,keep){const cur=keep||sel.value;sel.innerHTML=VARS[step].map(v=>`<option value="${v[0]}">${v[1]} (${v[2]})</option>`).join('');if(VARS[step].some(v=>v[0]===cur))sel.value=cur;}
+fillVarSelect($('cVar'),'daily');fillVarSelect($('dVar'),'hourly','T');fillVarSelect($('hbVar'),'hourly','ETo_pm');fillVarSelect($('hdVar'),'daily','ETo');
+$('cStep').onchange=()=>{fillVarSelect($('cVar'),$('cStep').value);renderCompare();};
+for(const id of ['cVar'])$(id).onchange=renderCompare;
+for(const id of ['hMetric','hbSrc','hbVar','hbStat','hcSrc','hcStep','hcMetric','hdSrc','hdVar','hdYear'])$(id).onchange=renderHeat;
+$('tyStep').onchange=renderTaylor;$('tyZoom').onchange=renderTaylor;$('mStep').onchange=renderMatrix;$('eVer').onchange=renderEto;$('dVar').onchange=renderDiurnal;$('tStep').onchange=renderData;
+function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.p===id));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===id));renderAll();}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));renderAll();});
+
+// ---------- station selector ----------
+$('stnSel').innerHTML='<option value="">— choose a station —</option>'+
+  '<optgroup label="Stations in your CIMIS list">'+C.STATIONS.filter(s=>s.active).map(s=>`<option value="${s.no}">${s.no} · ${esc(s.name)}${s.lat===null?' (no coordinates)':''}</option>`).join('')+'</optgroup>'+
+  '<optgroup label="Other / historical stations">'+C.STATIONS.filter(s=>!s.active).map(s=>`<option value="${s.no}">${s.no} · ${esc(s.name)}</option>`).join('')+'</optgroup>';
+$('stnSel').value='6';
+function applyStation(id,why){
+  const s=C.lookupStation(id);
+  if(!s){log(`Station ${id} is not in the station table. Enter its coordinates manually.`,'wrn');return false;}
+  $('stnSel').value=String(s.no);$('stnName').value=`${s.no} · ${s.name}`;
+  if(s.lat===null){log(`#${s.no} ${s.name} has no coordinates in the DWR station layer (a recently added station). Enter its latitude, longitude and elevation manually.`,'wrn');
+    $('lat').style.outline=$('lon').style.outline=$('elev').style.outline='2px solid var(--warn)';return false;}
+  $('lat').value=s.lat.toFixed(6);$('lon').value=s.lon.toFixed(6);$('elev').value=s.elev_m;
+  $('lat').style.outline=$('lon').style.outline=$('elev').style.outline='';
+  log(`Coordinates ${why||'set'}: #${s.no} ${s.name}, ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}, ${s.elev_m} m`,'ok');return true;
+}
+$('stnSel').onchange=()=>{if($('stnSel').value){applyStation($('stnSel').value,'set from the station list');if(D)build();}};
+// ---------- Excel → CSV text ----------
+function xlsxToCsvText(buf,name){
+  if(typeof XLSX==='undefined')throw new Error('The Excel library did not load. Save the sheet as CSV instead.');
+  const wb=XLSX.read(buf,{type:'array',cellDates:false});let best=null;
+  for(const sn of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
+    const hi=rows.findIndex(r=>r.some(c=>String(c).trim().toLowerCase()==='date'));if(hi<0)continue;
+    const H=rows[hi].map(c=>String(c).toLowerCase());
+    let score=0;for(const re of [/eto/,/precip/,/sol\w*\s*rad/,/vap/,/air\s*temp/,/rel\s*hum/,/dew/,/wind\s*speed/])if(H.some(h=>re.test(h)))score+=1;
+    if(H.some(h=>/stn id|station id/.test(h)))score+=5;if(H.some(h=>/^hour/.test(h)))score+=1;
+    if(!best||score>best.score)best={sn,rows,hi,score};
+  }
+  if(!best||best.score<3)throw new Error('No sheet with CIMIS columns (Date, ETo, Air Temp, ...) was found');
+  const H=best.rows[best.hi].map(c=>String(c).toLowerCase()),dc=H.findIndex(h=>h==='date'),hc=H.findIndex(h=>/^hour/.test(h));
+  const q=v=>{v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const out=best.rows.slice(best.hi).map((r,i)=>r.map((c,j)=>{
+    if(i>0&&j===dc&&typeof c==='number'){const d=new Date(Math.round((c-25569)*864e5));return d.toISOString().slice(0,10);}
+    if(i>0&&j===hc&&typeof c==='number'&&c>0&&c<1)return String(Math.round(c*24)*100).padStart(4,'0');
+    return q(c);}).join(','));
+  log(`${name}: read sheet "${best.sn}"`);
+  return out.join('\n');
+}
+// ---------- CIMIS import ----------
+function parseAllCimis(){
+  const strict=$('qcStrict').checked,res=[];
+  for(const {name,text} of CIMIS_TEXTS){try{res.push(Object.assign({name},C.parseCimisCSV(text,strict)));}catch(err){log(`${name}: ${err.message}`,'err');}}
+  const hasH=res.some(r=>r.step==='hourly'&&r.map.size);MODE=hasH?'hourly':'daily';
+  const map=new Map();let dropped=0,info=null,cols=new Set();
+  for(const r of res){
+    if(r.step!==MODE){log(`${r.name}: ${r.step} file ignored because hourly files are loaded (daily values are rebuilt from hourly).`,'wrn');continue;}
+    for(const [k,v] of r.map)map.set(k,Object.assign(map.get(k)||{},v));
+    dropped+=r.dropped;r.cols.forEach(c=>cols.add(c));if(!info)info=r;
+    log(`${r.name}: ${r.map.size} ${MODE} rows. Columns: ${r.cols.join(', ')}. ${r.dropped} flagged values dropped.`,'ok');
+  }
+  CIMIS_RAW=map.size?map:null;
+  if(!CIMIS_RAW){$('csvInfo').innerHTML='<span class="bad">No CIMIS data rows found.</span>';return;}
+  const keys=[...map.keys()].sort((a,b)=>a<b?-1:a>b?1:0);
+  const first=MODE==='hourly'?C.pstFromHIdx(keys[0]).dateKey:keys[0],last=MODE==='hourly'?C.pstFromHIdx(keys[keys.length-1]).dateKey:keys[keys.length-1];
+  $('d0').value=first;$('d1').value=last;
+  let coordTxt;
+  if(isNum(info.lat)&&isNum(info.lon)){$('lat').value=info.lat.toFixed(6);$('lon').value=info.lon.toFixed(6);if(isNum(info.elev))$('elev').value=Math.round(info.elev);coordTxt='Coordinates read from the file.';
+    if(info.stn){const st=C.lookupStation(info.stn);if(st){$('stnSel').value=String(st.no);}}$('stnName').value=[info.stn,info.stnName].filter(Boolean).join(' · ');}
+  else if(info.stn){const ok=applyStation(info.stn,'set automatically from Stn Id');const st=C.lookupStation(info.stn);
+    coordTxt=ok?`Coordinates set automatically from Stn Id ${esc(info.stn)} (DWR station layer).`:`<span style="color:var(--warn)">Stn Id ${esc(info.stn)}${st?' ('+esc(st.name)+')':''} has no coordinates in the station table. Enter them below.</span>`;}
+  else coordTxt='<span style="color:var(--warn)">The file has no Stn Id column. Choose the station below.</span>';
+  const need=(MODE==='hourly'?['ETo','T','RH','u2','Rs']:['ETo','Tmax','Tmin','u2','Rs']).filter(v=>![...cols].some(c=>c.startsWith(v+' ')||c===v));
+  $('csvInfo').innerHTML=`<b>${esc($('stnName').value||'CIMIS station')}</b> · ${MODE} data · ${first} → ${last}<br>${map.size} ${MODE==='hourly'?'hours':'days'} · ${dropped} QC-flagged values dropped<br>Columns: ${esc([...cols].join(', '))}`+
+    (need.length?`<br><span class="bad">Missing: ${need.join(', ')}</span>`:'')+`<br>${coordTxt}`+
+    (MODE==='daily'?'<br><span style="color:var(--warn)">Daily data: the hourly comparisons, diurnal analysis and hour × month heat map need an hourly export.</span>':'');
+}
+$('csvFile').onchange=async e=>{
+  for(const f of e.target.files){try{const text=/\.xlsx?$/i.test(f.name)?xlsxToCsvText(await f.arrayBuffer(),f.name):await f.text();CIMIS_TEXTS.push({name:f.name,text});}catch(err){log(`${f.name}: ${err.message}`,'err');}}
+  e.target.value='';
+  try{parseAllCimis();}catch(err){log('CSV: '+err.message,'err');}
+  RAWG={nasa:null,om:null};build();
+  if(CIMIS_RAW)log('Next: click Fetch NASA POWER + Open-Meteo & compare.');
+};
+$('qcStrict').onchange=()=>{if(CIMIS_TEXTS.length){parseAllCimis();build();}};
+
+// ---------- gridded fetch (hourly only) ----------
+async function getJSON(url,tries){tries=tries||3;let last;
+  for(let i=0;i<tries;i++){try{const r=await fetch(url,{headers:{Accept:'application/json'}});
+      if(!r.ok){const t=await r.text().catch(()=>'');const e=new Error('HTTP '+r.status+(t?': '+t.slice(0,160):''));e.status=r.status;throw e;}
+      return await r.json();}
+    catch(e){last=e;if(e.status&&e.status<500&&e.status!==429)break;await new Promise(z=>setTimeout(z,1000*(i+1)));}}
+  throw last;}
+async function fetchPower(a0,a1){const s=site(),f=k=>k.replace(/-/g,''),map=new Map(),ch=C.chunkRange(a0,a1,366);
+  for(let i=0;i<ch.length;i++){const [a,b]=ch[i];
+    const js=await getJSON(`https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=${C.POWER_HOURLY}&community=AG&longitude=${s.lon}&latitude=${s.lat}&start=${f(a)}&end=${f(b)}&format=JSON&time-standard=UTC`);
+    const res=C.parsePowerHourly(js,map);if(i===0&&res.units.ALLSKY_SFC_SW_DWN)log(`  NASA POWER Rs units: ${res.units.ALLSKY_SFC_SW_DWN}`);
+    log(`  NASA POWER ${i+1}/${ch.length}`);}
+  RAWG.nasa=map;log(`NASA POWER: ${map.size} hours`,'ok');}
+async function fetchOM(a0,a1){const s=site(),model=$('omModel').value,elev=$('omElev').checked?`&elevation=${s.z}`:'',map=new Map(),ch=C.chunkRange(a0,a1,366);
+  for(let i=0;i<ch.length;i++){const [a,b]=ch[i];
+    const js=await getJSON(`https://archive-api.open-meteo.com/v1/archive?latitude=${s.lat}&longitude=${s.lon}&start_date=${a}&end_date=${b}&hourly=${C.OM_HOURLY}&timezone=GMT&wind_speed_unit=ms&models=${model}${elev}`);
+    C.parseOMHourly(js,map);if(ch.length>1)log(`  Open-Meteo ${i+1}/${ch.length}`);}
+  RAWG.om=map;log(`Open-Meteo (${model}): ${map.size} hours`,'ok');}
+$('btnFetch').onclick=async()=>{
+  const d0=$('d0').value,d1=$('d1').value;
+  if(!CIMIS_RAW){log('Import a CIMIS export first.','err');return;}
+  if(!isFinite(+$('lat').value)||!isFinite(+$('lon').value)||$('lat').value===''||$('lon').value===''){log('Enter the station latitude and longitude first.','err');return;}
+  if(!d0||!d1||d1<d0){log('Check the start and end dates.','err');return;}
+  const a0=C.addDays(d0,-1),a1=C.addDays(d1,1);
+  $('btnFetch').disabled=true;RAWG={nasa:null,om:null};
+  log(`Fetching hourly ${d0} → ${d1} at ${$('lat').value}, ${$('lon').value} (${$('elev').value} m)`);
+  await Promise.all([fetchPower(a0,a1).catch(e=>log('NASA POWER failed: '+e.message,'err')),fetchOM(a0,a1).catch(e=>log('Open-Meteo failed: '+e.message,'err'))]);
+  $('btnFetch').disabled=false;build();
+  if(['nasa','om'].some(x=>has(x,'daily'))){showTab('pReport');log('Summary report generated. See the Summary report tab.','ok');}
+};
+$('btnRebuild').onclick=build;
+$('btnClear').onclick=()=>{CIMIS_RAW=null;CIMIS_TEXTS=[];RAWG={nasa:null,om:null};D=null;$('log').innerHTML='';$('csvInfo').textContent='No file loaded.';renderAll();};
+
+// ---------- build ----------
+function build(){
+  STATCACHE.clear();const s=site(),d0=$('d0').value,d1=$('d1').value,minH=Math.max(1,Math.min(24,+$('minH').value||20));
+  const hMin=d0?C.hIdxFromPST(d0,1):-Infinity,hMax=d1?C.hIdxFromPST(d1,24):Infinity;
+  const clip=m=>{const o=new Map();if(m)for(const [k,v] of m)if(k>=hMin&&k<=hMax)o.set(k,Object.assign({},v));return o;};
+  const clipD=m=>{const o=new Map();if(m)for(const [k,v] of m)if((!d0||k>=d0)&&(!d1||k<=d1))o.set(k,Object.assign({},v));return o;};
+  D={cimis:MODE==='hourly'?{hourly:clip(CIMIS_RAW)}:{hourly:new Map(),daily:clipD(CIMIS_RAW)}};
+  for(const src of ['nasa','om']){
+    let m=new Map();if(RAWG[src])for(const [k,v] of RAWG[src])m.set(k,Object.assign({},v));
+    let lag=+$(src==='nasa'?'lagNasa':'lagOm').value||0,info='manual';
+    if($('autoLag').checked&&D.cimis.hourly.size&&m.size){const b=C.bestLag(D.cimis.hourly,m,'Rs',3);if(b.r>-2){lag=b.lag;info=`auto, r(Rs)=${b.r.toFixed(3)}`;$(src==='nasa'?'lagNasa':'lagOm').value=lag;}}
+    LAGS[src]={lag,info};if(m.size){m=C.shiftHourly(m,lag);log(`${SRC[src].name} hourly shift ${lag>=0?'+':''}${lag} h (${info})`);}
+    D[src]={hourly:clip(m)};
+  }
+  for(const src in SRC){
+    C.deriveHourly(D[src].hourly,s);
+    if(src==='nasa')for(const r of D[src].hourly.values())if(isNum(r.ETo_pm))r.ETo=r.ETo_pm;
+    if(!(src==='cimis'&&MODE==='daily'))D[src].daily=C.aggDaily(D[src].hourly,s,minH);
+    else C.deriveDailyObs(D[src].daily,s);
+    if(MODE==='daily')C.setDailyVPD(D[src].daily);
+    D[src].monthly=C.aggMonthly(D[src].daily,+$('compl').value||0);
+  }
+  // year selector for calendar
+  const yrs=[...new Set([...D.cimis.daily.keys()].map(k=>k.slice(0,4)))].sort();
+  $('hdYear').innerHTML=yrs.map(y=>`<option>${y}</option>`).join('');if(yrs.length)$('hdYear').value=yrs[yrs.length-1];
+  for(const id of ['cStep','mStep','tyStep','tStep','hcStep']){const sel=$(id),o=[...sel.options].find(x=>x.value==='hourly');if(o)o.disabled=MODE==='daily';if(MODE==='daily'&&sel.value==='hourly'){sel.value='daily';if(id==='cStep')fillVarSelect($('cVar'),'daily');}}
+  const L=Object.keys(SRC).filter(x=>D[x].hourly.size||D[x].daily.size);
+  if(L.length)log('Ready: '+L.map(x=>`${SRC[x].name} (${D[x].hourly.size?D[x].hourly.size+' h, ':''}${D[x].daily.size} d)`).join(', '),'ok');
+  renderAll();
+}
+
+// ---------- pairing / stats cache ----------
+function pairs(step,v,ref,src){
+  const R=[],S=[],K=[],ms=monthSel(),mr=D[ref][step],m2=D[src][step];
+  const keys=[...mr.keys()].sort((a,b)=>a<b?-1:a>b?1:0);
+  for(const k of keys){const r=mr.get(k),s=m2.get(k);if(!s||!isNum(r[v])||!isNum(s[v]))continue;if(!ms.has(C.keyMonth(step,k)))continue;R.push(r[v]);S.push(s[v]);K.push(k);}
+  return {R,S,K};
+}
+function getStats(step,v,ref,src){
+  const key=step+'|'+v+'|'+ref+'|'+src;if(STATCACHE.has(key))return STATCACHE.get(key);
+  let st=null;if(has(ref,step)&&has(src,step)){const {R,S}=pairs(step,v,ref,src);if(R.length>=3)st=C.stats(R,S);}
+  STATCACHE.set(key,st);return st;
+}
+
+// ---------- charts ----------
+function mkChart(id,cfg){if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),cfg);return charts[id];}
+Chart.defaults.color='#5d6b78';Chart.defaults.borderColor='#e3e8ee';Chart.defaults.font.size=11.5;
+function dateTick(step){return v=>{const d=new Date(v),y=d.getUTCFullYear(),m=d.getUTCMonth()+1,dd=d.getUTCDate();return step==='monthly'?`${MONTHS[m-1]} ${y}`:`${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;};}
+function tipTitle(step){return it=>{const x=it[0].parsed.x;return step==='hourly'?C.hLabel(Math.round(x/36e5)+8)+' PST (hour ending)':dateTick(step)(x);};}
+function xr(ds){let a=Infinity,b=-Infinity;for(const d of ds)for(const p of d.data){if(p.x<a)a=p.x;if(p.x>b)b=p.x;}return isFinite(a)?{min:a,max:b}:{};}
+
+function renderAll(){
+  const ok=D&&D.cimis&&(D.cimis.hourly.size||D.cimis.daily.size);
+  $('emptyMsg').style.display=ok?'none':'block';document.querySelector('main').classList.toggle('nodata',!ok);
+  document.querySelectorAll('.pane').forEach(p=>{if(p.id!=='pMethods')p.style.visibility=ok?'visible':'hidden';});
+  if(!ok)return;
+  const p=document.querySelector('.pane.on').id;
+  ({pReport:renderReport,pCompare:renderCompare,pHeat:renderHeat,pTaylor:renderTaylor,pMatrix:renderMatrix,pEto:renderEto,pDiurnal:renderDiurnal,pData:renderData})[p]?.();
+}
+function renderCompare(){
+  if(!D)return;const step=$('cStep').value,v=$('cVar').value,[,lab,unit]=varMeta(step,v),ms=monthSel(),L=Object.keys(SRC).filter(s=>has(s,step));
+  const ds=[];
+  for(const src of L){const pts=[];for(const [k,r] of D[src][step])if(isNum(r[v])&&ms.has(C.keyMonth(step,k)))pts.push({x:C.keyMs(step,k),y:r[v]});
+    pts.sort((a,b)=>a.x-b.x);if(!pts.length)continue;
+    ds.push({label:SRC[src].name+(src==='nasa'&&v==='ETo'?' (computed PM)':''),data:pts,borderColor:SRC[src].color,backgroundColor:SRC[src].color,borderWidth:src==='cimis'?1.8:1.2,pointRadius:step==='monthly'?2.5:0,order:src==='cimis'?0:1});}
+  $('tsTitle').textContent=`${lab} (${unit}) · ${step}`;
+  mkChart('chTs',{type:'line',data:{datasets:ds},options:{animation:false,parsing:false,normalized:true,maintainAspectRatio:false,interaction:{mode:'nearest',axis:'x',intersect:false},
+    plugins:{decimation:{enabled:step==='hourly',algorithm:'lttb',samples:1500},legend:{labels:{boxWidth:12}},tooltip:{callbacks:{title:tipTitle(step)}}},
+    scales:{x:{type:'linear',min:xr(ds).min,max:xr(ds).max,ticks:{callback:dateTick(step),maxTicksLimit:10}},y:{title:{display:true,text:unit}}}}});
+  // scatter
+  const sds=[],rows=[];let lo=Infinity,hi=-Infinity;const resid={},cdf={};
+  for(const src of ['nasa','om']){if(!has(src,step))continue;const {R,S}=pairs(step,v,'cimis',src);if(R.length<3)continue;
+    const st=getStats(step,v,'cimis',src);rows.push([src,st]);resid[src]=S.map((x,i)=>x-R[i]);cdf[src]=S;cdf.cimis=R;
+    let pts=R.map((x,i)=>({x,y:S[i]}));if(pts.length>6000){const k=Math.ceil(pts.length/6000);pts=pts.filter((_,i)=>i%k===0);}
+    for(const p of pts){lo=Math.min(lo,p.x,p.y);hi=Math.max(hi,p.x,p.y);}
+    sds.push({type:'scatter',label:SRC[src].name,data:pts,backgroundColor:SRC[src].color+'88',pointRadius:step==='hourly'?1.2:2.2,_st:st});}
+  for(const d of sds.slice()){const st=d._st;sds.push({type:'line',label:`${d.label} fit: y=${fmt(st.slope,3)}x${st.intercept>=0?'+':''}${fmt(st.intercept,2)}`,data:[{x:lo,y:st.intercept+st.slope*lo},{x:hi,y:st.intercept+st.slope*hi}],borderColor:d.backgroundColor.slice(0,7),borderWidth:1.5,pointRadius:0,borderDash:[5,4]});}
+  if(isFinite(lo))sds.push({type:'line',label:'1:1',data:[{x:lo,y:lo},{x:hi,y:hi}],borderColor:'#7d8b99',borderWidth:1,pointRadius:0});
+  $('scTitle').textContent=`${lab}: gridded vs CIMIS (${unit})`;
+  mkChart('chSc',{type:'scatter',data:{datasets:sds},options:{animation:false,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:10}}},
+    scales:{x:{min:isFinite(lo)?lo:undefined,max:isFinite(hi)?hi:undefined,title:{display:true,text:'CIMIS'}},y:{min:isFinite(lo)?lo:undefined,max:isFinite(hi)?hi:undefined,title:{display:true,text:'Gridded source'}}}}});
+  // monthly bias
+  const bds=[];for(const src of ['nasa','om']){if(!has(src,step))continue;const {R,S,K}=pairs(step,v,'cimis',src);if(!R.length)continue;
+    const sum=Array(12).fill(0),n=Array(12).fill(0);K.forEach((k,i)=>{const m=C.keyMonth(step,k)-1;sum[m]+=S[i]-R[i];n[m]++;});
+    bds.push({label:SRC[src].name,data:sum.map((s,i)=>n[i]?s/n[i]:null),backgroundColor:SRC[src].color});}
+  $('mbTitle').textContent=`Mean bias by calendar month, source − CIMIS (${unit})`;
+  mkChart('chMb',{type:'bar',data:{labels:MONTHS,datasets:bds},options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:unit}}}}});
+  // residual histogram
+  const all=[].concat(...Object.values(resid));
+  if(all.length){const sorted=[...all].sort((a,b)=>a-b),q=p=>sorted[Math.floor(p*(sorted.length-1))];let a=q(0.005),b=q(0.995);if(a===b){a-=1;b+=1;}
+    const nb=40,w=(b-a)/nb,labels=[...Array(nb)].map((_,i)=>fmt(a+(i+0.5)*w,2));
+    const hds=Object.keys(resid).map(src=>{const c=Array(nb).fill(0);for(const e of resid[src]){const i=Math.floor((e-a)/w);if(i>=0&&i<nb)c[i]++;}return {label:SRC[src].name,data:c.map(x=>100*x/resid[src].length),backgroundColor:SRC[src].color+'aa',barPercentage:1,categoryPercentage:1};});
+    mkChart('chRes',{type:'bar',data:{labels,datasets:hds},options:{animation:false,maintainAspectRatio:false,scales:{x:{ticks:{maxTicksLimit:9},title:{display:true,text:`difference (${unit})`}},y:{title:{display:true,text:'% of pairs'}}}}});
+  }else mkChart('chRes',{type:'bar',data:{datasets:[]}});
+  // CDF
+  const cds=Object.keys(cdf).map(src=>{const x=[...cdf[src]].sort((a,b)=>a-b),n=x.length,k=Math.max(1,Math.floor(n/400));const pts=[];for(let i=0;i<n;i+=k)pts.push({x:x[i],y:(i+1)/n});pts.push({x:x[n-1],y:1});
+    return {label:SRC[src].name,data:pts,borderColor:SRC[src].color,pointRadius:0,borderWidth:src==='cimis'?2:1.4,stepped:true};});
+  mkChart('chCdf',{type:'line',data:{datasets:cds},options:{animation:false,parsing:false,maintainAspectRatio:false,scales:{x:{type:'linear',title:{display:true,text:unit}},y:{min:0,max:1,title:{display:true,text:'F(x)'}}}}});
+  // stats table incl NASA vs OM
+  const cols=[['n','n',0],['meanR','Mean ref'],['meanS','Mean src'],['MBE','MBE'],['MAE','MAE'],['RMSE','RMSE'],['rRMSE','rRMSE %',1],['PBIAS','PBIAS %',1],['R2','R²',3],['slope','Slope',3],['intercept','Intercept'],['NSE','NSE',3],['KGE','KGE',3],['d','d',3],['neff','n_eff',0],['p','p(bias)'],['KS','KS D',3]];
+  let h='<tr><th>Pair (source vs reference)</th>'+cols.map(c=>`<th>${c[1]}</th>`).join('')+'</tr>';
+  for(const [ref,src] of PAIRS){const st=getStats(step,v,ref,src);if(!st)continue;
+    h+=`<tr><td><span class="dot" style="background:${SRC[src].color}"></span>${SRC[src].name} vs ${SRC[ref].name}</td>`+cols.map(c=>`<td>${c[0]==='p'?fmtP(st.p):fmt(st[c[0]],c[2])}</td>`).join('')+'</tr>';}
+  $('tblStats').innerHTML=h;
+}
+
+// ---------- heat maps ----------
+const HI_GOOD={KGE:true,R2:true,NSE:true,d:true,r:true};
+function lerp(a,b,t){return a.map((x,i)=>Math.round(x+(b[i]-x)*t));}
+function seqColor(t){t=Math.max(0,Math.min(1,t));const R=[192,57,43],Y=[214,170,60],G=[46,160,100];return t<0.5?lerp(R,Y,t*2):lerp(Y,G,(t-0.5)*2);}
+function divColor(t){t=Math.max(-1,Math.min(1,t));const B=[44,110,200],N=[246,247,249],Rr=[212,72,52];return t<0?lerp(N,B,-t):lerp(N,Rr,t);}
+function txtCol(rgb){const l=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];return l>150?'#1b2530':'#ffffff';}
+function scaleFor(metric,vals){
+  const fin=vals.filter(isNum);
+  if(HI_GOOD[metric]){const lo=metric==='r'?Math.min(0,...fin):0;return v=>seqColor((v-lo)/(1-lo));}
+  if(metric==='rRMSE')return v=>seqColor(1-Math.min(v,60)/60);
+  if(metric==='RMSEabs'){const mx=Math.max(1e-9,...fin);return v=>seqColor(1-v/mx);}
+  if(metric==='KS')return v=>seqColor(1-Math.min(v,0.4)/0.4);
+  // diverging: PBIAS, MBE, bias, rel, diff
+  const a=fin.map(Math.abs).sort((x,y)=>x-y),m=a.length?(a[Math.floor(0.95*(a.length-1))]||a[a.length-1]||1):1;
+  return v=>divColor(v/(m||1));
+}
+function legendHTML(metric,vals,unit){
+  const fin=vals.filter(isNum);
+  if(HI_GOOD[metric])return `<div class="legend">poor <div class="bar" style="background:linear-gradient(90deg,rgb(192,57,43),rgb(214,170,60),rgb(46,160,100))"></div> good · ${metric} ${metric==='r'?'':'(≤0 shown as poorest)'}</div>`;
+  if(metric==='RMSEabs')return `<div class="legend">0 <div class="bar" style="background:linear-gradient(90deg,rgb(46,160,100),rgb(214,170,60),rgb(192,57,43))"></div> ${fmt(Math.max(...fin))} ${unit||''} RMSE</div>`;
+  if(metric==='rRMSE'||metric==='KS')return `<div class="legend">good (0) <div class="bar" style="background:linear-gradient(90deg,rgb(46,160,100),rgb(214,170,60),rgb(192,57,43))"></div> poor (≥${metric==='KS'?'0.4':'60%'})</div>`;
+  const a=fin.map(Math.abs).sort((x,y)=>x-y),m=a.length?a[Math.floor(0.95*(a.length-1))]:0;
+  return `<div class="legend">−${fmt(m)} <div class="bar" style="background:linear-gradient(90deg,rgb(44,110,200),rgb(246,247,249),rgb(212,72,52))"></div> +${fmt(m)} ${unit||''} · gridded lower ← → gridded higher</div>`;
+}
+function heatTable(el,rowLabels,colGroups,vals,metric,opt){
+  opt=opt||{};const flat=[].concat(...vals),sc=scaleFor(metric,flat),dp=opt.dp;
+  let h=`<table class="heat${opt.dense?' dense':''}">`;
+  if(colGroups.groups){h+='<tr><th></th>'+colGroups.groups.map(g=>`<th class="grp" colspan="${g[1]}">${g[0]}</th>`).join('')+'</tr>';}
+  h+='<tr><th></th>'+colGroups.cols.map(c=>`<th>${c}</th>`).join('')+'</tr>';
+  vals.forEach((row,i)=>{h+=`<tr><th class="rl">${rowLabels[i]}</th>`+row.map((v,j)=>{if(!isNum(v))return '<td class="c na">·</td>';const rgb=sc(v);
+    const t=opt.title?opt.title(i,j,v):fmt(v);return `<td class="c" title="${esc(t)}" style="background:rgb(${rgb});color:${txtCol(rgb)}">${opt.hideText?'':fmt(v,dp)}</td>`;}).join('')+'</tr>';});
+  el.innerHTML=h+'</table>'+legendHTML(metric,flat,opt.unit);
+}
+function renderHeat(){
+  if(!D)return;
+  // A: consistency matrix
+  const met=$('hMetric').value,groups=[],cols=[],colDefs=[];
+  for(const step of STEPS){let n=0;for(const [ref,src] of PAIRS){if(!has(ref,step)||!has(src,step))continue;cols.push(`${SRC[src].short} vs ${SRC[ref].short}`);colDefs.push([step,ref,src]);n++;}if(n)groups.push([step,n]);}
+  const valsA=ROWS.map(([,map])=>colDefs.map(([step,ref,src])=>{const v=map[step];if(!v)return null;const st=getStats(step,v,ref,src);if(!st||st.n<3)return null;
+    const x=st[met];return (HI_GOOD[met]&&isNum(x))?Math.max(x,-1):x;}));
+  heatTable($('heatA'),ROWS.map(r=>r[0]),{groups:groups.map(g=>[g[0],g[1]]),cols},valsA,met,{dp:met==='rRMSE'||met==='PBIAS'?1:2,
+    title:(i,j,v)=>`${ROWS[i][0]} · ${colDefs[j][0]} · ${SRC[colDefs[j][2]].name} vs ${SRC[colDefs[j][1]].name}: ${met}=${fmt(v,3)}`});
+  // B: hour × month
+  if(MODE==='daily'){$('heatB').innerHTML='<p class="small">The hour × month heat map needs a CIMIS <b>hourly</b> export.</p>';}else{
+  const bs=$('hbSrc').value,bv=$('hbVar').value,bst=$('hbStat').value,[,blab,bunit]=varMeta('hourly',bv);
+  const acc=[...Array(24)].map(()=>[...Array(12)].map(()=>({R:[],S:[]})));
+  if(has(bs,'hourly')){const {R,S,K}=pairs('hourly',bv,'cimis',bs);K.forEach((k,i)=>{const p=C.pstFromHIdx(k);acc[p.hourEnd-1][+p.dateKey.slice(5,7)-1].R.push(R[i]);acc[p.hourEnd-1][+p.dateKey.slice(5,7)-1].S.push(S[i]);});}
+  const cellMean=acc.map(row=>row.map(({R})=>R.length?R.reduce((a,b)=>a+b,0)/R.length:null));
+  const gmax=Math.max(1e-9,...[].concat(...cellMean).filter(isNum).map(Math.abs));
+  const valsB=acc.map((row,i)=>row.map(({R,S},j)=>{if(R.length<5)return null;const n=R.length;let se=0,sr=0,ss=0;for(let q=0;q<n;q++){se+=S[q]-R[q];sr+=R[q];ss+=(S[q]-R[q])**2;}
+    if(bst==='bias')return se/n;if(bst==='rel')return Math.abs(cellMean[i][j])>=0.05*gmax?100*se/sr:null;if(bst==='rmse')return Math.sqrt(ss/n);
+    const r=C.pearson(R,S);return isNum(r)?r:null;}));
+  const bmet=bst==='r'?'r':bst==='rmse'?'RMSEabs':'bias',bflat=[].concat(...valsB).filter(isNum);
+  heatTable($('heatB'),[...Array(24)].map((_,i)=>String(i+1).padStart(2,'0')+'h'),{cols:MONTHS},valsB,bmet,{dense:true,
+    dp:bst==='rel'?0:(bflat.reduce((a,b)=>Math.max(a,Math.abs(b)),0)>=10?1:2),unit:bst==='rel'?'%':bunit,
+    title:(i,j,v)=>`${MONTHS[j]}, hour ending ${i+1}: ${$('hbStat').selectedOptions[0].text}=${fmt(v,3)}${bst==='rel'?' %':' '+bunit}`});
+  if(bst==='rel')$('heatB').insertAdjacentHTML('beforeend','<div class="small">Cells where the CIMIS mean is below 5% of its maximum (night hours) are left blank, because a relative bias is unstable there.</div>');
+  }
+  // C: month × variable
+  const cs=$('hcSrc').value,cstep=$('hcStep').value,cm=$('hcMetric').value,cvars=VARS[cstep];
+  const valsC=MONTHS.map((_,mi)=>cvars.map(([v])=>{if(!has(cs,cstep))return null;const {R,S,K}=pairs(cstep,v,'cimis',cs);const r=[],s=[];K.forEach((k,i)=>{if(C.keyMonth(cstep,k)===mi+1){r.push(R[i]);s.push(S[i]);}});
+    if(r.length<5)return null;const st=C.stats(r,s);const x=st[cm];return (HI_GOOD[cm]&&isNum(x))?Math.max(x,-1):x;}));
+  heatTable($('heatC'),MONTHS,{cols:cvars.map(v=>SHORT[v[0]]||v[0])},valsC,cm==='MBE'?'bias':cm,{dp:cm==='PBIAS'||cm==='rRMSE'?0:2,unit:cm==='MBE'?'(variable units)':'%',
+    title:(i,j,v)=>`${MONTHS[i]} · ${cvars[j][1]} (${cvars[j][2]}): ${cm}=${fmt(v,3)}`});
+  // D: calendar
+  const dsrc=$('hdSrc').value,dv=$('hdVar').value,yr=$('hdYear').value,[,dlab,dunit]=varMeta('daily',dv);
+  const valsD=MONTHS.map((_,mi)=>[...Array(31)].map((_,di)=>{const k=`${yr}-${String(mi+1).padStart(2,'0')}-${String(di+1).padStart(2,'0')}`;
+    const r=D.cimis.daily.get(k),s=has(dsrc,'daily')?D[dsrc].daily.get(k):null;return r&&s&&isNum(r[dv])&&isNum(s[dv])?s[dv]-r[dv]:null;}));
+  heatTable($('heatD'),MONTHS,{cols:[...Array(31)].map((_,i)=>i+1)},valsD,'bias',{dense:true,dp:1,unit:dunit,title:(i,j,v)=>`${yr}-${String(i+1).padStart(2,'0')}-${String(j+1).padStart(2,'0')}: ${SRC[dsrc].name} − CIMIS = ${fmt(v,3)} ${dunit}`});
+}
+
+// ---------- Taylor diagram ----------
+let taylorRO=null;
+function taylorPoints(step){const pts=[];for(const src of ['nasa','om'])for(const [v,lab,unit] of VARS[step]){const st=getStats(step,v,'cimis',src);if(!st||!isNum(st.sdn)||!isNum(st.r))continue;pts.push({src,v,lab,unit,st});}return pts;}
+function drawTaylorOn(cv,W,H,pts,zoom){
+  if(W<160||H<160)return;
+  const dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
+  const P=pts.map(p=>{const r=Math.max(0,Math.min(1,p.st.r));return Object.assign({},p,{x:p.st.sdn*r,y:p.st.sdn*Math.sqrt(1-r*r)});});
+  const L=52,Rr=W-46,T=18,B=H-40,bw=Rr-L,bh=B-T;
+  let x0,x1,y0=0,y1;
+  if(zoom&&P.length){const xs=P.map(p=>p.x).concat(1),ys=P.map(p=>p.y).concat(0);const sx=Math.max(...xs)-Math.min(...xs),sy=Math.max(...ys),span=Math.max(0.25,sx,sy);
+    x0=Math.max(0,Math.min(...xs)-0.15*span);x1=Math.max(...xs)+0.15*span;y1=Math.max(...ys)+0.25*span;}
+  else{const sm=Math.max(1.5,...P.map(p=>p.st.sdn))*1.08;x0=0;x1=sm;y1=sm;}
+  const k=Math.min(bw/(x1-x0),bh/(y1-y0));x1=x0+bw/k;y1=y0+bh/k;
+  const px=x=>L+(x-x0)*k,py=y=>B-(y-y0)*k,nice=sp=>sp>2?0.5:sp>1?0.25:sp>0.4?0.1:sp>0.15?0.05:0.02;
+  g.save();g.beginPath();g.rect(L,T,bw,bh);g.clip();g.font='11px system-ui';g.lineWidth=1;
+  const ds=nice(Math.max(x1-x0,y1-y0)),smaxV=Math.hypot(x1,y1);
+  for(let sg=ds;sg<=smaxV+1e-9;sg+=ds){g.beginPath();g.arc(px(0),py(0),k*sg,-Math.PI/2,0);const one=Math.abs(sg-1)<1e-9;g.setLineDash(one?[]:[3,3]);g.strokeStyle=one?'#7d8b99':'#d5dde5';g.lineWidth=one?1.4:1;g.stroke();}
+  g.setLineDash([]);g.lineWidth=1;
+  const rt=[0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.85,0.9,0.95,0.97,0.98,0.99,0.995,0.999],rayLab=[];
+  for(const r of rt){const a=Math.acos(r),dx=Math.cos(a),dy=Math.sin(a);let t=Infinity;if(dy>1e-9)t=Math.min(t,y1/dy);if(dx>1e-9)t=Math.min(t,x1/dx);const ex=dx*t,ey=dy*t;if(ex<x0-1e-9)continue;
+    g.strokeStyle='#e4e9ee';g.beginPath();g.moveTo(px(0),py(0));g.lineTo(px(ex),py(ey));g.stroke();rayLab.push([r,ex,ey]);}
+  const de=nice(Math.max(x1-x0,y1-y0)),eLab=[];g.strokeStyle='#8fbf88';g.setLineDash([2,3]);
+  for(let e=de;e<=2.5;e+=de){g.beginPath();let st=true;for(let th=0;th<=Math.PI;th+=Math.PI/180){const x=1+e*Math.cos(th),y=e*Math.sin(th);if(x<0){st=true;continue;}if(st){g.moveTo(px(x),py(y));st=false;}else g.lineTo(px(x),py(y));}g.stroke();
+    const lx=1-e*0.6,ly=e*0.8;if(lx>x0&&lx<x1&&ly<y1)eLab.push([e,lx,ly]);}
+  g.setLineDash([]);g.fillStyle='#4f8a48';for(const [e,lx,ly] of eLab)g.fillText(e.toFixed(2),px(lx)+2,py(ly)-2);
+  g.fillStyle='#1b2530';g.font='18px system-ui';g.fillText('★',px(1)-7,py(0)+2);g.font='11px system-ui';g.fillText('CIMIS',px(1)-15,py(0)-12);
+  const boxes=[[px(1)-20,py(0)-24,40,14]],hit=(x,y,w,h)=>boxes.some(b=>x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])||x<L||x+w>Rr||y<T||y+h>B;
+  for(const p of P)boxes.push([px(p.x)-6,py(p.y)-6,12,12]);
+  for(const p of P){const x=px(p.x),y=py(p.y);g.fillStyle=SRC[p.src].color;g.strokeStyle='#ffffff';g.lineWidth=1.2;g.beginPath();if(p.src==='nasa')g.rect(x-5,y-5,10,10);else g.arc(x,y,5.5,0,2*Math.PI);g.fill();g.stroke();}
+  for(const p of P){const x=px(p.x),y=py(p.y),txt=SHORT[p.v]||p.v,w=g.measureText(txt).width+2,h=11,cand=[[8,-12],[8,2],[-w-8,-12],[-w-8,2],[-w/2,-20],[-w/2,10]];let pos=null;
+    for(let ring=0;ring<5&&!pos;ring++)for(const [dx,dy] of cand){const lx=x+dx*(1+ring*0.9),ly=y+dy*(1+ring*0.9);if(!hit(lx,ly,w,h)){pos=[lx,ly,ring];break;}}
+    if(!pos)pos=[x+8,y-12,0];boxes.push([pos[0],pos[1],w,h]);
+    if(pos[2]>0){g.strokeStyle=SRC[p.src].color+'99';g.beginPath();g.moveTo(x,y);g.lineTo(pos[0]+(pos[0]<x?w:0),pos[1]+h/2);g.stroke();}
+    g.fillStyle=SRC[p.src].color;g.fillText(txt,pos[0],pos[1]+9);}
+  g.restore();
+  g.strokeStyle='#9aa7b3';g.strokeRect(L,T,bw,bh);g.fillStyle='#5d6b78';g.font='11px system-ui';
+  for(const [r,ex,ey] of rayLab){const X=px(ex),Y=py(ey);if(Math.abs(Y-T)<1)g.fillText(String(r),X-8,T-4);else g.fillText(String(r),Rr+3,Y+4);}
+  for(let sg=ds;sg<=x1+1e-9;sg+=ds){if(sg<x0)continue;g.fillText(sg.toFixed(2),px(sg)-10,B+14);}
+  g.fillText('σ normalized by CIMIS (radial) · r on top/right edges · green dashed: centered RMS diff.',Math.max(L,L+bw/2-230),B+32);
+  g.save();g.translate(14,T+bh/2+40);g.rotate(-Math.PI/2);g.fillText('σ·sin(arccos r)',0,0);g.restore();
+  g.fillStyle='#e07b16';g.fillRect(Rr-128,T+10,10,10);g.fillStyle='#1b2530';g.fillText('NASA POWER',Rr-112,T+19);
+  g.fillStyle='#1e88c8';g.beginPath();g.arc(Rr-123,T+33,5.5,0,2*Math.PI);g.fill();g.fillStyle='#1b2530';g.fillText('Open-Meteo',Rr-112,T+37);
+}
+function renderTaylor(){
+  if(!D)return;const step=$('tyStep').value,pts=taylorPoints(step);
+  let h='<tr><th>Variable</th><th>Source</th><th>n</th><th>σ CIMIS</th><th>σ source</th><th>σn</th><th>r</th><th>E′ (norm.)</th><th>KGE</th></tr>';
+  for(const p of pts)h+=`<tr><td>${p.lab}</td><td><span class="dot" style="background:${SRC[p.src].color}"></span>${SRC[p.src].name}</td><td>${p.st.n}</td><td>${fmt(p.st.sdR)}</td><td>${fmt(p.st.sdS)}</td><td>${fmt(p.st.sdn,3)}</td><td>${fmt(p.st.r,3)}</td><td>${fmt(p.st.cRMSEn,3)}</td><td>${fmt(p.st.KGE,3)}</td></tr>`;
+  $('tblTaylor').innerHTML=h;
+  const cv=$('cvTaylor'),box=$('taylorBox'),draw=()=>drawTaylorOn(cv,box.clientWidth,box.clientHeight,pts,$('tyZoom').checked);
+  draw();if(taylorRO)taylorRO.disconnect();taylorRO=new ResizeObserver(()=>draw());taylorRO.observe(box);
+}
+
+// ---------- full statistics table ----------
+const MCOLS=[['n','n',0],['meanR','Mean ref'],['meanS','Mean src'],['MBE','MBE'],['MAE','MAE'],['RMSE','RMSE'],['rRMSE','rRMSE %',1],['PBIAS','PBIAS %',1],['r','r',3],['R2','R²',3],['slope','Slope',3],['intercept','Intercept'],['slope0','Slope₀',3],['NSE','NSE',3],['KGE','KGE',3],['d','d',3],['rho1','ρ₁ resid',2],['neff','n_eff',0],['p','p(bias)'],['KS','KS D',3]];
+function matrixFor(step){const out=[];for(const [v,lab,unit] of VARS[step])for(const [ref,src] of PAIRS){const st=getStats(step,v,ref,src);if(st&&st.n>=3)out.push({v,lab,unit,ref,src,st});}return out;}
+function renderMatrix(){
+  if(!D)return;const step=$('mStep').value,rows=matrixFor(step);
+  let h='<tr><th>Variable</th><th style="text-align:left">Pair</th>'+MCOLS.map(c=>`<th>${c[1]}</th>`).join('')+'</tr>';
+  for(const r of rows)h+=`<tr><td>${r.lab} <span class="small">(${r.unit})</span></td><td style="text-align:left"><span class="dot" style="background:${SRC[r.src].color}"></span>${SRC[r.src].short} vs ${SRC[r.ref].short}</td>`+MCOLS.map(c=>`<td>${c[0]==='p'?fmtP(r.st.p):fmt(r.st[c[0]],c[2])}</td>`).join('')+'</tr>';
+  if(!rows.length)h+='<tr><td colspan="20" class="small">No matched pairs at this step.</td></tr>';
+  $('tblMatrix').innerHTML=h;
+}
+$('btnCopyMatrix').onclick=()=>{const t=[...$('tblMatrix').rows].map(r=>[...r.cells].map(c=>c.innerText).join('\t')).join('\n');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>log('Statistics copied to the clipboard','ok'),()=>log('Clipboard not available','err'));};
+
+// ---------- ETo summary ----------
+function renderEto(){
+  if(!D)return;const v=$('eVer').value,L=Object.keys(SRC).filter(s=>has(s,'daily')),ms=monthSel();if(!L.length)return;
+  const keys=[...D.cimis.daily.keys()].filter(k=>ms.has(C.keyMonth('daily',k))&&L.every(s=>{const r=D[s].daily.get(k);return r&&isNum(r[v]);})).sort();
+  const tot={},yr={};L.forEach(s=>tot[s]=0);
+  for(const k of keys){const y=k.slice(0,4);yr[y]=yr[y]||{n:0};yr[y].n++;for(const s of L){const e=D[s].daily.get(k)[v];tot[s]+=e;yr[y][s]=(yr[y][s]||0)+e;}}
+  let kp=`<div class="kpi"><div class="l">Paired days</div><div class="v">${keys.length}</div><div class="l">${keys[0]||''} → ${keys[keys.length-1]||''}</div></div>`;
+  for(const s of L){const dv=s!=='cimis'&&tot.cimis?100*(tot[s]-tot.cimis)/tot.cimis:null;
+    kp+=`<div class="kpi"><div class="l"><span class="dot" style="background:${SRC[s].color}"></span>${SRC[s].name}${s==='nasa'&&v==='ETo'?' (computed)':''}</div><div class="v">${fmt(tot[s],0)} mm</div><div class="l">${fmt(tot[s]/Math.max(keys.length,1),2)} mm d⁻¹${dv!==null?` · <span class="${Math.abs(dv)<5?'good':'bad'}">${dv>0?'+':''}${dv.toFixed(1)}% vs CIMIS</span>`:''}</div></div>`;}
+  $('etoKpis').innerHTML=kp;
+  const cds=L.map(s=>{let c=0;return {label:SRC[s].name,data:keys.map(k=>({x:C.keyMs('daily',k),y:(c+=D[s].daily.get(k)[v])})),borderColor:SRC[s].color,pointRadius:0,borderWidth:1.6};});
+  mkChart('chCum',{type:'line',data:{datasets:cds},options:{animation:false,parsing:false,maintainAspectRatio:false,interaction:{mode:'nearest',axis:'x',intersect:false},plugins:{tooltip:{callbacks:{title:tipTitle('daily')}}},
+    scales:{x:{type:'linear',min:xr(cds).min,max:xr(cds).max,ticks:{callback:dateTick('daily'),maxTicksLimit:8}},y:{title:{display:true,text:'mm'}}}}});
+  const mk=[...new Set(keys.map(k=>k.slice(0,7)))];
+  mkChart('chMon',{type:'bar',data:{labels:mk,datasets:L.map(s=>({label:SRC[s].name,backgroundColor:SRC[s].color,data:mk.map(m=>keys.filter(k=>k.startsWith(m)).reduce((a,k)=>a+D[s].daily.get(k)[v],0))}))},
+    options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:'mm'}}}}});
+  const O=L.filter(s=>s!=='cimis');
+  let h='<tr><th>Year</th><th>Paired days</th>'+L.map(s=>`<th>${SRC[s].name}</th>`).join('')+O.map(s=>`<th>${SRC[s].short} Δ%</th>`).join('')+'</tr>';
+  const yrs=Object.keys(yr).sort();
+  for(const y of yrs)h+=`<tr><td>${y}</td><td>${yr[y].n}</td>`+L.map(s=>`<td>${fmt(yr[y][s],1)}</td>`).join('')+O.map(s=>`<td>${fmt(100*(yr[y][s]-yr[y].cimis)/yr[y].cimis,1)}</td>`).join('')+'</tr>';
+  if(yrs.length>1)h+=`<tr><td><b>All</b></td><td>${keys.length}</td>`+L.map(s=>`<td><b>${fmt(tot[s],1)}</b></td>`).join('')+O.map(s=>`<td><b>${fmt(100*(tot[s]-tot.cimis)/tot.cimis,1)}</b></td>`).join('')+'</tr>';
+  $('tblAnnual').innerHTML=h;
+}
+// ---------- diurnal ----------
+function renderDiurnal(){
+  if(!D)return;if(MODE==='daily'){mkChart('chDi',{type:'line',data:{datasets:[]},options:{plugins:{title:{display:true,text:'Diurnal analysis needs a CIMIS hourly export'}}}});mkChart('chDiB',{type:'bar',data:{datasets:[]}});return;}const v=$('dVar').value,L=Object.keys(SRC).filter(s=>has(s,'hourly')),ms=monthSel(),[,lab,unit]=varMeta('hourly',v);
+  const acc={};L.forEach(s=>acc[s]={sum:Array(24).fill(0),n:Array(24).fill(0)});
+  for(const [h] of D.cimis.hourly){if(!ms.has(C.keyMonth('hourly',h)))continue;if(!L.every(s=>{const r=D[s].hourly.get(h);return r&&isNum(r[v]);}))continue;
+    const he=C.pstFromHIdx(h).hourEnd-1;L.forEach(s=>{acc[s].sum[he]+=D[s].hourly.get(h)[v];acc[s].n[he]++;});}
+  const labels=[...Array(24)].map((_,i)=>String(i+1).padStart(2,'0'));
+  mkChart('chDi',{type:'line',data:{labels,datasets:L.map(s=>({label:SRC[s].name,data:acc[s].sum.map((x,i)=>acc[s].n[i]?x/acc[s].n[i]:null),borderColor:SRC[s].color,backgroundColor:SRC[s].color,pointRadius:2}))},
+    options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:`${lab} (${unit})`}},x:{title:{display:true,text:'Hour ending (PST)'}}}}});
+  mkChart('chDiB',{type:'bar',data:{labels,datasets:L.filter(s=>s!=='cimis').map(s=>({label:SRC[s].name,backgroundColor:SRC[s].color,data:acc[s].sum.map((x,i)=>acc[s].n[i]?(x-acc.cimis.sum[i])/acc[s].n[i]:null)}))},
+    options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:unit}},x:{title:{display:true,text:'Hour ending (PST)'}}}}});
+}
+// ---------- data & export ----------
+function wideRows(step){
+  const L=Object.keys(SRC).filter(s=>has(s,step)),keys=new Set();for(const s of L)for(const k of D[s][step].keys())keys.add(k);
+  const ks=[...keys].sort((a,b)=>a<b?-1:a>b?1:0),vars=VARS[step].map(v=>v[0]);
+  const head=[step==='hourly'?'datetime_PST_hour_ending':step==='daily'?'date':'month'];for(const v of vars)for(const s of L)head.push(`${v}_${s}`);
+  const rows=ks.map(k=>{const row=[step==='hourly'?C.hLabel(k):k];for(const v of vars)for(const s of L){const r=D[s][step].get(k);row.push(r&&isNum(r[v])?+r[v].toFixed(4):null);}return row;});
+  return {head,rows};
+}
+function renderData(){
+  if(!D)return;const step=$('tStep').value,{head,rows}=wideRows(step);
+  $('dataNote').innerHTML=`${rows.length} rows (first 300 shown). Columns are named variable_source. `+VARS[step].map(v=>`${v[0]} = ${v[1]} (${v[2]})`).join(' · ');
+  $('tblData').innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.slice(0,300).map(r=>'<tr>'+r.map((c,i)=>`<td>${i===0?c:fmt(c)}</td>`).join('')+'</tr>').join('');
+}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+const fname=()=>`WxCompare_${($('stnName').value||'CIMIS').replace(/[^\w-]+/g,'_')}_${$('d0').value}_${$('d1').value}`;
+$('btnCsv').onclick=()=>{if(!D)return;const step=$('tStep').value,{head,rows}=wideRows(step);
+  download(new Blob([[head.join(',')].concat(rows.map(r=>r.map(c=>c===null?'':c).join(','))).join('\n')],{type:'text/csv'}),`${fname()}_${step}.csv`);};
+$('btnXlsx').onclick=()=>{
+  if(!D)return;if(typeof XLSX==='undefined'){log('The Excel library did not load. Use the CSV export.','err');return;}
+  const wb=XLSX.utils.book_new(),s=site();
+  const info=[['WxCompare: CIMIS vs NASA POWER vs Open-Meteo','Developed by UCD Advanced Irrigation Lab'],['Station',$('stnName').value],['Latitude',s.lat],['Longitude',s.lon],['Elevation (m)',s.z],
+    ['Period',$('d0').value+' to '+$('d1').value],['CIMIS QC strict',$('qcStrict').checked?'yes':'no'],['Open-Meteo model',$('omModel').value],['Open-Meteo elevation downscaling',$('omElev').checked?'yes':'no'],
+    ['NASA hourly shift (h)',`${LAGS.nasa.lag} (${LAGS.nasa.info||''})`],['Open-Meteo hourly shift (h)',`${LAGS.om.lag} (${LAGS.om.info||''})`],['Min hours/day for means',$('minH').value],
+    ['Monthly completeness (%)',$('compl').value],['Months included',[...monthSel()].map(m=>MONTHS[m-1]).join(' ')],[],['Units']];
+  for(const st of STEPS)for(const v of VARS[st])info.push([st+' '+v[0],v[1]+' ('+v[2]+')']);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'Info');
+  for(const st of ['monthly','daily','hourly']){const {head,rows}=wideRows(st);if(rows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...rows]),st[0].toUpperCase()+st.slice(1));}
+  const sh=[['Step','Variable','Unit','Source','Reference'].concat(MCOLS.map(c=>c[1]),['t','KS p'])];
+  for(const st of STEPS)for(const r of matrixFor(st))sh.push([st,r.lab,r.unit,SRC[r.src].name,SRC[r.ref].name].concat(MCOLS.map(c=>r.st[c[0]]),[r.st.t,r.st.KSp]).map(x=>typeof x==='number'?(isFinite(x)?+x.toPrecision(6):null):x));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sh),'Stats');
+  // consistency matrices (KGE, R2, PBIAS) as sheets
+  for(const met of ['KGE','R2','PBIAS','rRMSE']){const head=['Variable'],defs=[];for(const step of STEPS)for(const [ref,src] of PAIRS){head.push(`${SRC[src].short} vs ${SRC[ref].short} (${step})`);defs.push([step,ref,src]);}
+    const rows=ROWS.map(([lab,map])=>[lab].concat(defs.map(([step,ref,src])=>{const v=map[step];if(!v)return null;const st=getStats(step,v,ref,src);return st&&isNum(st[met])?+st[met].toFixed(4):null;})));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...rows]),'Heat_'+met);}
+  XLSX.writeFile(wb,fname()+'.xlsx');log('Excel exported','ok');
+};
+
+// ======================= SUMMARY REPORT =======================
+const repCharts={};
+function repChart(id,cfg){if(repCharts[id])repCharts[id].destroy();repCharts[id]=new Chart($(id),cfg);return repCharts[id];}
+function pct(a,b){return isNum(a)&&isNum(b)&&b!==0?100*(a-b)/b:null;}
+function sgn(x,d){return (x>0?'+':'')+fmt(x,d);}
+function tagKGE(k){if(!isNum(k))return '–';const c=k>=0.75?'g':k>=0.5?'y':'r';return `<span class="tag ${c}">${fmt(k,2)}</span>`;}
+function tagPct(x,lim1,lim2){if(!isNum(x))return '–';const a=Math.abs(x),c=a<=lim1?'g':a<=lim2?'y':'r';return `<span class="tag ${c}">${sgn(x,1)}%</span>`;}
+function sigTxt(p){return isNum(p)?(p<0.05?'significant (p '+(p<0.001?'< 0.001':'= '+p.toFixed(3))+')':'not significant (p = '+p.toFixed(2)+')'):'';}
+function pairedTotals(v,L){
+  const ms=monthSel(),keys=[...D.cimis.daily.keys()].filter(k=>ms.has(C.keyMonth('daily',k))&&L.every(s=>{const r=D[s].daily.get(k);return r&&isNum(r[v]);})).sort();
+  const tot={};L.forEach(s=>tot[s]=keys.reduce((a,k)=>a+D[s].daily.get(k)[v],0));return {keys,tot};
+}
+// ETo driver attribution: swap one input at a time with CIMIS, recompute hourly ASCE ETo, sum
+function attribution(src){
+  const R=D.cimis.hourly,S=D[src].hourly,st=site(),ms=monthSel(),IN=['T','u2','Rs','ea_d'];
+  const keys=[...R.keys()].filter(k=>{const a=R.get(k),b=S.get(k);return b&&IN.every(v=>isNum(a[v])&&isNum(b[v]))&&ms.has(C.keyMonth('hourly',k));}).sort((a,b)=>a-b);
+  if(keys.length<240)return null;
+  const meta=keys.map(k=>{const p=C.pstFromHIdx(k);return {J:C.doyFromKey(p.dateKey),he:p.hourEnd};});
+  const run=pick=>{const state={};let tot=0;keys.forEach((k,i)=>{const a=R.get(k),b=S.get(k),x=pick(a,b);
+    const e=C.etoHourly({T:x.T,u2:x.u2,Rs:x.Rs*0.0036,ea:x.ea_d},{lat:st.lat,z:st.z,J:meta[i].J,hourEnd:meta[i].he,Lz:120,Lm:-st.lon,state});if(isNum(e))tot+=e;});return tot;};
+  const both=(a,b,sw)=>{const o={};for(const v of IN)o[v]=sw.includes(v)?a[v]:b[v];return o;};
+  const ref=run(a=>a),base=run((a,b)=>b),nd=keys.length/24;
+  const groups=[['Rs','Solar radiation'],['T','Air temperature (ea held)'],['ea_d','Humidity (vapour pressure)'],['u2','Wind speed']];
+  const rows=groups.map(([v,lab])=>{const sw=run((a,b)=>both(a,b,[v]));return {v,lab,mmd:(base-sw)/nd,pct:100*(base-sw)/ref};});
+  const sumC=rows.reduce((a,r)=>a+r.mmd,0),totD=(base-ref)/nd;
+  return {rows,ref:ref/nd,base:base/nd,totD,totPct:100*(base-ref)/ref,inter:totD-sumC,days:nd};
+}
+function attributionDaily(src){
+  const R=D.cimis.daily,S=D[src].daily,st=site(),ms=monthSel(),IN=['Tmax','Tmin','u2','Rs','ea_d'];
+  const keys=[...R.keys()].filter(k=>{const a=R.get(k),b=S.get(k);return b&&IN.every(v=>isNum(a[v])&&isNum(b[v]))&&ms.has(C.keyMonth('daily',k));}).sort();
+  if(keys.length<20)return null;
+  const run=pick=>keys.reduce((t,k)=>{const x=pick(R.get(k),S.get(k));const e=C.etoDaily({Tmax:x.Tmax,Tmin:x.Tmin,u2:x.u2,Rs:x.Rs,ea:x.ea_d},{lat:st.lat,z:st.z,J:C.doyFromKey(k)});return isNum(e)?t+e:t;},0);
+  const both=(a,b,sw)=>{const o={};for(const v of IN)o[v]=sw.includes(v)?a[v]:b[v];return o;};
+  const ref=run(a=>a),base=run((a,b)=>b),nd=keys.length;
+  const groups=[[['Rs'],'Solar radiation','Rs'],[['Tmax','Tmin'],'Air temperature (ea held)','Tmean'],[['ea_d'],'Humidity (vapour pressure)','ea_d'],[['u2'],'Wind speed','u2']];
+  const rows=groups.map(([vs,lab,v])=>{const sw=run((a,b)=>both(a,b,vs));return {v,lab,mmd:(base-sw)/nd,pct:100*(base-sw)/ref};});
+  const sumC=rows.reduce((a,r)=>a+r.mmd,0),totD=(base-ref)/nd;
+  return {rows,ref:ref/nd,base:base/nd,totD,totPct:100*(base-ref)/ref,inter:totD-sumC,days:nd,daily:true};
+}
+function renderReport(){
+  const el=$('reportBody');if(!D||!(D.cimis.hourly.size||D.cimis.daily.size)){el.innerHTML='';return;}
+  const HM=MODE==='hourly',ENG=HM?'ETo_pm':'ETo_fao',ENGLAB=HM?'ASCE hourly':'FAO-56 daily';
+  const G=['nasa','om'].filter(x=>has(x,'daily'));
+  if(!G.length){el.innerHTML='<div class="empty">CIMIS data loaded. Click <b>Fetch NASA POWER + Open-Meteo &amp; compare</b> to generate the summary report.</div>';return;}
+  const st=site(),d0=$('d0').value,d1=$('d1').value,ms=monthSel(),L=['cimis'].concat(G);
+  const nDays=Math.round((Date.parse(d1)-Date.parse(d0))/864e5)+1,expH=nDays*24;
+  const monthsTxt=ms.size===12?'all months':[...ms].sort((a,b)=>a-b).map(m=>MONTHS[m-1]).join(', ');
+  // ---- ETo versions
+  const VERS=[['ETo',MODE==='hourly'?'Native product (Σ hourly)':'Native product (CIMIS daily; gridded Σ hourly)'],['ETo_pm','Same engine: Σ hourly ASCE PM'],['ETo_fao','Same engine: FAO-56 daily PM']];
+  const ET={};for(const [v] of VERS){const pt=pairedTotals(v,L);ET[v]=pt;}
+  const nat=ET.ETo,pm=ET[ENG];
+  // ---- per-source summaries
+  const CORE=[['ETo','ETo'],['Tmean','Tmean'],['RH','RH'],['ea_d','ea'],['u2','u₂'],['Rs','Rs']];
+  const S={};
+  for(const g of G){
+    const o=S[g]={};o.eto=getStats('daily','ETo',
+      'cimis',g);o.etoPM=getStats('daily',ENG,'cimis',g);
+    o.kge=(HM?STEPS:['daily','monthly']).map(stp=>{const x=getStats(stp,'ETo','cimis',g);return x?x.KGE:null;});
+    o.natPct=pct(nat.tot[g],nat.tot.cimis);o.pmPct=pct(pm.tot[g],pm.tot.cimis);
+    const vs=VARS.daily.map(([v,lab,unit])=>({v,lab,unit,st:getStats('daily',v,'cimis',g)})).filter(x=>x.st&&isNum(x.st.KGE));
+    o.vars=vs;const sorted=[...vs].sort((a,b)=>b.st.KGE-a.st.KGE);o.best=sorted.slice(0,3);o.worst=sorted.slice(-3).reverse();
+    const coreK=CORE.map(([v])=>{const x=getStats('daily',v,'cimis',g);return x?x.KGE:null;}).filter(isNum);o.score=coreK.length?coreK.reduce((a,b)=>a+b,0)/coreK.length:null;
+    o.attr=HM?attribution(g):attributionDaily(g);
+    // monthly correction factors for native ETo
+    const sumR=Array(12).fill(0),sumS=Array(12).fill(0),n=Array(12).fill(0);
+    for(const k of nat.keys){const m=+k.slice(5,7)-1;sumR[m]+=D.cimis.daily.get(k).ETo;sumS[m]+=D[g].daily.get(k).ETo;n[m]++;}
+    o.cf=sumR.map((r,i)=>n[i]>=10&&sumS[i]>0?r/sumS[i]:null);o.cfN=n;o.cfAll=nat.tot[g]>0?nat.tot.cimis/nat.tot[g]:null;
+    o.mBias=sumR.map((r,i)=>n[i]>=10?(sumS[i]-r)/n[i]:null);
+    // diurnal native ETo bias
+    const hb=Array(24).fill(0),hn=Array(24).fill(0);const {R,S:SS,K}=HM?pairs('hourly','ETo','cimis',g):{R:[],S:[],K:[]};K.forEach((k,i)=>{const he=C.pstFromHIdx(k).hourEnd-1;hb[he]+=SS[i]-R[i];hn[he]++;});
+    o.hBias=hb.map((x,i)=>hn[i]?x/hn[i]:null);
+  }
+  const best=G.length>1?[...G].sort((a,b)=>(S[b].score||-9)-(S[a].score||-9))[0]:G[0];
+  const mutual=G.length>1?getStats('daily','ETo','nasa','om'):null;
+  const cs=pairedTotals(ENG,['cimis']),csn=pairedTotals('ETo',['cimis']);let cimisSelf=null;{const ks=cs.keys.filter(k=>isNum(D.cimis.daily.get(k).ETo));const a=ks.reduce((t,k)=>t+D.cimis.daily.get(k)[ENG],0),b=ks.reduce((t,k)=>t+D.cimis.daily.get(k).ETo,0);cimisSelf=ks.length>20?pct(a,b):null;}
+  // ---- findings
+  const F=[];
+  F.push(`<b>Data.</b> CIMIS ${esc($('stnName').value||'station')} supplied ${HM?`${D.cimis.hourly.size.toLocaleString()} of ${expH.toLocaleString()} possible hours (${fmt(100*D.cimis.hourly.size/expH,1)}%)`:`${D.cimis.daily.size.toLocaleString()} of ${nDays} possible days (${fmt(100*D.cimis.daily.size/nDays,1)}%) of <b>daily</b> data`} for ${d0} to ${d1}. `+
+    G.map(g=>`${SRC[g].name}: ${D[g].hourly.size.toLocaleString()} hours fetched and aggregated to PST days, timestamp shift ${sgn(LAGS[g].lag,0)} h`).join('; ')+`. ${nat.keys.length} days have ETo from every source.`+(HM?'':' Because CIMIS data are daily, the hourly-level analyses are omitted.')+(ms.size<12?` Statistics cover ${monthsTxt} only.`:''));
+  if(isNum(cimisSelf)){const tol=HM?3:7,okc=Math.abs(cimisSelf)<tol;F.push(`<b>Engine check.</b> Recomputing CIMIS ETo from its own ${HM?'hourly':'daily'} weather with the ${ENGLAB} equation gives a total ${okc?'within':'differing by'} ${fmt(Math.abs(cimisSelf),1)}% of the ETo CIMIS reports`+(okc?(HM?', which confirms the recomputation is consistent.':'. That is consistent: CIMIS reports the sum of hourly ASCE ETo, which normally differs from the daily FAO-56 form by a few percent.'):(HM?'. Check the station coordinates and elevation, or look for missing hours.':'. That is more than the usual few-percent gap between daily FAO-56 and hourly-summed ASCE ETo. Check the station coordinates and elevation.')));}
+  for(const g of G){const o=S[g],n=SRC[g].name;if(!o.eto)continue;
+    F.push(`<b>${n}: ETo.</b> Over the paired days, ${n} ETo totals ${fmt(nat.tot[g],0)} mm against ${fmt(nat.tot.cimis,0)} mm at CIMIS (${sgn(o.natPct,1)}%). The daily RMSE is ${fmt(o.eto.RMSE,2)} mm d⁻¹, R² ${fmt(o.eto.R2,3)} and KGE ${fmt(o.eto.KGE,2)}. The mean bias of ${sgn(o.eto.MBE,2)} mm d⁻¹ is ${sigTxt(o.eto.p)}.`+
+      (g==='om'&&isNum(o.pmPct)?` With the same ${ENGLAB} equation applied to both, the difference is ${sgn(o.pmPct,1)}%. ${Math.abs(o.pmPct)<Math.abs(o.natPct)?'So most of the native gap comes from how the two providers calculate ETo, not from differences in their weather inputs.':'So the gap comes mainly from the weather inputs, not from the ETo formula.'}`:'')+
+      (g==='nasa'?` POWER publishes no ETo, so this ETo is computed from POWER's hourly inputs (ASCE, summed per day).`+(HM?'':` On the same FAO-56 daily basis as CIMIS, the difference is ${sgn(o.pmPct,1)}%.`):''));
+    if(o.attr){const a=o.attr,top=[...a.rows].sort((x,y)=>Math.abs(y.mmd)-Math.abs(x.mmd));const t=top[0],dv=o.vars.find(x=>x.v===(t.v==='T'?'Tmean':t.v));
+      F.push(`<b>${n}: what drives the ETo difference.</b> Swapping one input at a time for the CIMIS value shows that <b>${t.lab.toLowerCase()}</b> contributes most: ${sgn(t.mmd,2)} mm d⁻¹ (${sgn(t.pct,1)}% of CIMIS ETo)`+
+        (dv?`. That input is itself ${dv.st.PBIAS>0?'higher':'lower'} than at CIMIS (PBIAS ${sgn(dv.st.PBIAS,1)}%)`:'')+`. `+
+        `It is followed by ${top.slice(1).map(r=>`${r.lab.toLowerCase()} (${sgn(r.mmd,2)})`).join(', ')}. Interactions account for ${sgn(a.inter,2)} mm d⁻¹.`);}
+    F.push(`<b>${n}: other variables.</b> Agreement is closest for ${o.best.map(x=>`${x.lab} (KGE ${fmt(x.st.KGE,2)})`).join(', ')} and weakest for ${o.worst.map(x=>`${x.lab} (KGE ${fmt(x.st.KGE,2)}, PBIAS ${sgn(x.st.PBIAS,0)}%)`).join(', ')}.`);
+    const mb=o.mBias.map((x,i)=>[x,i]).filter(x=>isNum(x[0]));if(mb.length){const mx=mb.reduce((a,b)=>Math.abs(b[0])>Math.abs(a[0])?b:a);
+      const hb=o.hBias.map((x,i)=>[x,i]).filter(x=>isNum(x[0])),hx=hb.length?hb.reduce((a,b)=>Math.abs(b[0])>Math.abs(a[0])?b:a):null;
+      F.push(`<b>${n}: when it differs.</b> The daily ETo bias is largest in ${MONTHS[mx[1]]} (${sgn(mx[0],2)} mm d⁻¹)`+(hx?`. Within the day it peaks in the hour ending ${String(hx[1]+1).padStart(2,'0')}:00 PST (${sgn(hx[0],3)} mm h⁻¹)`:'')+
+        `. ETo KGE is ${o.kge.map((k,i)=>`${(HM?['hourly','daily','monthly']:['daily','monthly'])[i]} ${fmt(k,2)}`).join(', ')}`+
+        (isNum(o.kge[0])&&isNum(o.kge[o.kge.length-1])?(o.kge[o.kge.length-1]>o.kge[0]+0.05?', so agreement improves as values are aggregated: random errors average out while the systematic bias remains.':o.kge[o.kge.length-1]<o.kge[0]-0.05?'. Agreement drops as values are aggregated, a sign of systematic, seasonally varying bias.':', so agreement is similar at every time step, a sign that the error is mainly a systematic bias.'):'.'));}
+  }
+  if(mutual)F.push(`<b>Between the gridded products.</b> NASA POWER and Open-Meteo daily ETo agree with KGE ${fmt(mutual.KGE,2)} and R² ${fmt(mutual.R2,3)}. ${mutual.KGE>Math.max(S.nasa.eto?S.nasa.eto.KGE:-9,S.om.eto?S.om.eto.KGE:-9)?'They agree with each other better than either agrees with the station, which points to a shared grid-scale effect (for example, irrigated-site humidity and wind not resolved by the grid).':'They agree with each other no better than with the station, so their errors are largely independent.'}`);
+  const verdict=G.length>1?`<b>Overall:</b> across the core variables (ETo, T, RH, ea, u₂, Rs), the mean daily KGE is ${G.map(g=>`${SRC[g].name} ${fmt(S[g].score,2)}`).join(' and ')}, so <b>${SRC[best].name}</b> reproduces this CIMIS station more closely. `:
+    `<b>Overall:</b> the mean daily KGE across the core variables is ${fmt(S[best].score,2)}. `;
+  const rec=G.map(g=>{const o=S[g];if(!isNum(o.cfAll))return '';const a=Math.abs(o.natPct);
+    return `${SRC[g].name} ETo ${a<=5?'can be used as is (|bias| ≤ 5%)':a<=10?'is usable with a correction':'needs a bias correction before it is used for irrigation scheduling'}. Multiplying by ${fmt(o.cfAll,3)} matches the CIMIS period total (monthly factors below).`;}).join(' ');
+  // ---- tables
+  const etoTbl='<table><tr><th>ETo version</th><th>Days</th>'+L.map(s=>`<th>${SRC[s].name} (mm)</th>`).join('')+G.map(g=>`<th>${SRC[g].short} Δ%</th>`).join('')+G.map(g=>`<th>${SRC[g].short} daily KGE</th>`).join('')+'</tr>'+
+    VERS.filter(([v])=>ET[v].keys.length).map(([v,lab])=>{const t=ET[v];return `<tr><td>${lab}</td><td>${t.keys.length}</td>`+L.map(s=>`<td>${fmt(t.tot[s],0)}</td>`).join('')+G.map(g=>`<td>${tagPct(pct(t.tot[g],t.tot.cimis),5,10)}</td>`).join('')+G.map(g=>{const x=getStats('daily',v,'cimis',g);return `<td>${tagKGE(x&&x.KGE)}</td>`;}).join('')+'</tr>';}).join('')+'</table>';
+  const attrTbl=G.filter(g=>S[g].attr).length?'<table><tr><th>Input swapped to CIMIS</th>'+G.filter(g=>S[g].attr).map(g=>`<th>${SRC[g].short} mm d⁻¹</th><th>${SRC[g].short} % of ETo</th>`).join('')+'</tr>'+
+    S[G.find(g=>S[g].attr)].attr.rows.map((r,i)=>`<tr><td>${r.lab}</td>`+G.filter(g=>S[g].attr).map(g=>{const x=S[g].attr.rows[i];return `<td>${sgn(x.mmd,3)}</td><td>${sgn(x.pct,1)}</td>`;}).join('')+'</tr>').join('')+
+    `<tr><td>Interaction / non-linearity</td>`+G.filter(g=>S[g].attr).map(g=>`<td>${sgn(S[g].attr.inter,3)}</td><td></td>`).join('')+'</tr>'+
+    `<tr><td><b>Total difference (same engine)</b></td>`+G.filter(g=>S[g].attr).map(g=>`<td><b>${sgn(S[g].attr.totD,3)}</b></td><td><b>${sgn(S[g].attr.totPct,1)}</b></td>`).join('')+'</tr></table>':'<p class="small">Not enough complete hours for the attribution.</p>';
+  const varTbl='<table><tr><th>Variable (daily)</th><th>Unit</th><th>CIMIS mean</th>'+G.map(g=>`<th>${SRC[g].short} MBE</th><th>${SRC[g].short} PBIAS</th><th>${SRC[g].short} R²</th><th>${SRC[g].short} KGE</th><th>${SRC[g].short} p(bias)</th>`).join('')+'</tr>'+
+    VARS.daily.map(([v,lab,unit])=>{const xs=G.map(g=>getStats('daily',v,'cimis',g));if(xs.every(x=>!x))return '';
+      return `<tr><td>${lab}</td><td>${unit}</td><td>${fmt((xs.find(Boolean)||{}).meanR)}</td>`+xs.map(x=>x?`<td>${sgn(x.MBE)}</td><td>${tagPct(x.PBIAS,5,15)}</td><td>${fmt(x.R2,3)}</td><td>${tagKGE(x.KGE)}</td><td>${fmtP(x.p)}</td>`:'<td colspan="5">–</td>').join('')+'</tr>';}).join('')+'</table>';
+  const cfTbl='<table><tr><th>Month</th>'+G.map(g=>`<th>${SRC[g].short} factor (CIMIS / source)</th><th>${SRC[g].short} days</th>`).join('')+'</tr>'+
+    MONTHS.map((m,i)=>G.some(g=>isNum(S[g].cf[i]))?`<tr><td>${m}</td>`+G.map(g=>`<td>${fmt(S[g].cf[i],3)}</td><td>${S[g].cfN[i]}</td>`).join('')+'</tr>':'').join('')+
+    `<tr><td><b>Period</b></td>`+G.map(g=>`<td><b>${fmt(S[g].cfAll,3)}</b></td><td>${nat.keys.length}</td>`).join('')+'</tr></table>';
+  el.innerHTML=`
+  <h2>Weather-data comparison: CIMIS vs ${G.map(g=>SRC[g].name).join(' and ')}</h2>
+  <div class="meta">Station <b>${esc($('stnName').value||'CIMIS')}</b> · ${fmt(st.lat,4)}°, ${fmt(st.lon,4)}° · ${fmt(st.z,0)} m · ${d0} to ${d1} · ${monthsTxt} · Open-Meteo model <code>${esc($('omModel').value)}</code>${$('omElev').checked?' (elevation-downscaled)':''} · generated ${new Date().toLocaleString()} · WxCompare, UCD Advanced Irrigation Lab</div>
+  <div class="verdict">${verdict}${rec}</div>
+  <h3>Key findings</h3><ul class="find">${F.map(f=>`<li>${f}</li>`).join('')}</ul>
+  <h3>1 · Reference evapotranspiration</h3>${etoTbl}
+  <div class="cap">Totals are over days where every source has a complete 24-hour ETo. Δ% is relative to CIMIS. Tags: green ≤ 5%, amber ≤ 10%, red > 10%; KGE green ≥ 0.75, amber ≥ 0.5.</div>
+  <div class="figrow"><div><div class="fig"><canvas id="rpSc"></canvas></div><div class="cap">Fig. 1. Daily native ETo, gridded vs CIMIS, with the 1:1 line.</div></div>
+  <div><div class="fig"><canvas id="rpMon"></canvas></div><div class="cap">Fig. 2. Monthly ETo totals over paired days.</div></div></div>
+  <h3>2 · What drives the ETo differences</h3>
+  <p class="small">${HM?'Hourly ASCE':'Daily FAO-56'} ETo is recomputed with the gridded inputs, replacing one input at a time with the CIMIS observation. The drop in ETo is that input's contribution to the difference. Positive values mean the input makes the gridded ETo higher.</p>
+  <div class="figrow"><div>${attrTbl}</div><div><div class="fig" style="height:240px"><canvas id="rpAttr"></canvas></div><div class="cap">Fig. 3. Contribution of each input to the daily ETo difference (mm d⁻¹).</div></div></div>
+  <h3>3 · Agreement by variable (daily)</h3>${varTbl}
+  <div class="cap">MBE in the variable's units. The p-value is from a paired t-test with an autocorrelation-adjusted n. PBIAS tags: green ≤ 5%, amber ≤ 15%, red > 15%.</div>
+  <h3>4 · Consistency across variables and time steps</h3><div class="hwrap" id="rpHeat"></div>
+  <div class="cap">Fig. 4. KGE for every variable × source pair × time step. The NASA–Open-Meteo columns show how closely the two gridded products agree with each other.</div>
+  <h3>5 · Similarity (Taylor diagram, daily)</h3>
+  <div class="figrow"><div><canvas id="rpTaylor" style="width:100%;max-width:640px"></canvas><div class="cap">Fig. 5. Correlation (angle) and normalized standard deviation (radius) of each daily variable against CIMIS (★).</div></div>
+  <div><div class="fig"><canvas id="rpDi"></canvas></div><div class="cap">Fig. 6. ${HM?'Mean hourly ETo bias by hour of day (PST, hour ending).':'Mean daily ETo bias by calendar month (source − CIMIS).'}</div></div></div>
+  <h3>6 · ETo bias-correction factors</h3>${cfTbl}
+  <div class="cap">Factor = Σ CIMIS ETo / Σ source ETo for the calendar month, over paired days (months with at least 10 days). Multiply the gridded ETo by the factor to match this station.</div>
+  <h3>7 · Method and caveats</h3>
+  <p class="small">${HM?'':'CIMIS values are the daily station report (midnight-to-midnight PST). The gridded hourly data are summed or averaged over the same PST days, and daily VPD is computed for every source as (e°(Tmax)+e°(Tmin))/2 − ea. '}All three sources are aligned on PST hour-ending timestamps (gridded data shifted ${G.map(g=>`${SRC[g].short} ${sgn(LAGS[g].lag,0)} h`).join(', ')}) and aggregated to daily and monthly values with identical rules. Gridded products represent a grid-cell average (NASA POWER about 0.5° × 0.625°; Open-Meteo reanalysis 9–25 km), whereas CIMIS measures over irrigated reference grass. Differences in humidity, wind and temperature partly reflect that representativeness, not only product error. Serial correlation makes p-values approximate.</p>`;
+  // ---- figures
+  const scD=[];let lo=Infinity,hi=-Infinity;
+  for(const g of G){const {R,S:SS}=pairs('daily','ETo','cimis',g);const d=R.map((x,i)=>({x,y:SS[i]}));d.forEach(q=>{lo=Math.min(lo,q.x,q.y);hi=Math.max(hi,q.x,q.y);});scD.push({type:'scatter',label:SRC[g].name,data:d,backgroundColor:SRC[g].color+'99',pointRadius:2});}
+  if(isFinite(lo))scD.push({type:'line',label:'1:1',data:[{x:lo,y:lo},{x:hi,y:hi}],borderColor:'#7d8b99',borderWidth:1,pointRadius:0});
+  repChart('rpSc',{type:'scatter',data:{datasets:scD},options:{animation:false,maintainAspectRatio:false,scales:{x:{min:lo,max:hi,title:{display:true,text:'CIMIS ETo (mm d⁻¹)'}},y:{min:lo,max:hi,title:{display:true,text:'Gridded ETo (mm d⁻¹)'}}}}});
+  const mk=[...new Set(nat.keys.map(k=>k.slice(0,7)))];
+  repChart('rpMon',{type:'bar',data:{labels:mk,datasets:L.map(s=>({label:SRC[s].name,backgroundColor:SRC[s].color,data:mk.map(m=>nat.keys.filter(k=>k.startsWith(m)).reduce((a,k)=>a+D[s].daily.get(k).ETo,0))}))},options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:'mm'}}}}});
+  const AG=G.filter(g=>S[g].attr);
+  if(AG.length)repChart('rpAttr',{type:'bar',data:{labels:S[AG[0]].attr.rows.map(r=>r.lab).concat(['Total']),datasets:AG.map(g=>({label:SRC[g].name,backgroundColor:SRC[g].color,data:S[g].attr.rows.map(r=>r.mmd).concat([S[g].attr.totD])}))},
+    options:{indexAxis:'y',animation:false,maintainAspectRatio:false,scales:{x:{title:{display:true,text:'mm d⁻¹'}}}}});
+  repChart('rpDi',{type:'bar',data:{labels:HM?[...Array(24)].map((_,i)=>String(i+1).padStart(2,'0')):MONTHS,datasets:G.map(g=>({label:SRC[g].name,backgroundColor:SRC[g].color,data:HM?S[g].hBias:S[g].mBias}))},options:{animation:false,maintainAspectRatio:false,scales:{y:{title:{display:true,text:HM?'mm h⁻¹':'mm d⁻¹'}}}}});
+  // heat map (KGE)
+  const groups=[],cols=[],defs=[];
+  for(const stp of STEPS){let n=0;for(const [ref,src] of PAIRS){if(!has(ref,stp)||!has(src,stp))continue;cols.push(`${SRC[src].short} vs ${SRC[ref].short}`);defs.push([stp,ref,src]);n++;}if(n)groups.push([stp,n]);}
+  heatTable($('rpHeat'),ROWS.map(r=>r[0]),{groups,cols},ROWS.map(([,map])=>defs.map(([stp,ref,src])=>{const v=map[stp];if(!v)return null;const x=getStats(stp,v,ref,src);return x&&isNum(x.KGE)?Math.max(x.KGE,-1):null;})),'KGE',{dp:2});
+  drawTaylorOn($('rpTaylor'),640,460,taylorPoints('daily'),true);$('rpTaylor').style.width='100%';$('rpTaylor').style.maxWidth='640px';$('rpTaylor').style.height='auto';
+}
+$('btnRepPrint').onclick=()=>{showTab('pReport');setTimeout(()=>window.print(),300);};
+$('btnRepHtml').onclick=()=>{
+  const src=$('reportBody');if(!src.innerHTML.trim())return;
+  const clone=src.cloneNode(true),oc=src.querySelectorAll('canvas'),cc=clone.querySelectorAll('canvas');
+  cc.forEach((c,i)=>{const img=document.createElement('img');img.src=oc[i].toDataURL('image/png');img.style.maxWidth='100%';img.style.display='block';c.replaceWith(img);});
+  clone.querySelectorAll('.fig').forEach(f=>{f.style.height='auto';});
+  const css=[...document.styleSheets].map(ss=>{try{return [...ss.cssRules].map(r=>r.cssText).join('\n');}catch(e){return '';}}).join('\n');
+  const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WxCompare report: ${esc($('stnName').value)} ${$('d0').value} to ${$('d1').value}</title><style>${css}\nbody{background:#f4f6f8;padding:24px}.report{margin:0 auto}</style></head><body><div class="report">${clone.innerHTML}</div></body></html>`;
+  download(new Blob([html],{type:'text/html'}),fname()+'_report.html');log('Report exported','ok');
+};
+
+window.WxApp={build,get D(){return D;},LAGS};
+renderAll();
+log('Ready. Import a CIMIS export (hourly or daily; CSV or Excel) to begin.');
+})();
+</script>
+</body>
+</html>
